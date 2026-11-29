@@ -1221,6 +1221,10 @@ function openProductForm(product, { meal, barcode, naam, scan = false, regel, gr
 }
 
 /** Foto van het etiket lezen en de gevonden waarden in het formulier zetten; jij kijkt ze na. */
+// Wat het meest helpt bij het lezen van een etiket (gemeten met echte foto's): alleen de tabel in beeld.
+// Glanzende of gekreukte folie en lichte letters op een gekleurde achtergrond blijven lastig.
+const TIP_ETIKET = 'Tip: zoom in of snij de foto bij zodat alleen de tabel in beeld is, recht van voren, zonder glans of kreukels.'
+
 async function scanEtiket(file, sheet, zetEenheid) {
   const status = sheet.querySelector('#v-etiket-status')
   const knop = sheet.querySelector('[data-p="etiket"]')
@@ -1247,11 +1251,11 @@ async function scanEtiket(file, sheet, zetEenheid) {
     zet('vezel', w.vezel)
     zet('portie', w.portie)
     zetEenheid(w.eenheid)
-    if (!gevonden.length) toon('Er is niets herkend. Probeer een scherpere foto, recht van voren en met goed licht, of vul de waarden zelf in.', 'warn')
+    if (!gevonden.length) toon(`Er is niets herkend. ${TIP_ETIKET} Of vul de waarden zelf in.`, 'warn')
     else {
       const mist = ['kcal', 'eiwit', 'koolhydraten', 'vet'].filter((x) => !gevonden.includes(x))
       const check = w.controle === false ? ' ⚠️ De kcal passen niet goed bij de macro\'s; kijk de getallen na.' : ''
-      toon(`✓ Ingevuld uit het etiket: ${gevonden.join(', ')} (per 100 ${w.eenheid}).${mist.length ? ` Niet gevonden: ${mist.join(', ')}.` : ''}${check} Controleer de waarden voor je opslaat.`, w.controle === false || mist.length ? 'warn' : 'ok')
+      toon(`✓ Ingevuld uit het etiket: ${gevonden.join(', ')} (per 100 ${w.eenheid}).${mist.length ? ` Niet gevonden: ${mist.join(', ')}.` : ''}${check} Controleer de waarden voor je opslaat.${mist.length ? ` ${TIP_ETIKET}` : ''}`, w.controle === false || mist.length ? 'warn' : 'ok')
     }
   } catch {
     if (sheet.open) toon('Het etiket lezen lukte niet (scanner kon niet laden?). Vul de waarden zelf in.', 'warn')

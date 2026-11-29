@@ -199,3 +199,15 @@ Keuzes die niet (helemaal) in `docs/voeding-prompt.md` stonden, met de reden. St
     hele beeld en drie uitsneden van het midden (vergroot); na ±1 s ook ZXing als reserve naast de
     ingebouwde scanner van Android. Gemeten met een echte foto van een gebogen Lidl-deksel: het hele beeld
     gaf niets, de uitsnede zonder de rand wel. In een test met nepcamera: oud niets na 12 s, nieuw 1,9 s.
+50. **Barcodescanner gemeten op 186 echte foto's** (versie 47): de testset van ZXing
+    (`core/src/test/resources/blackbox`, EAN-13/EAN-8/UPC-A, telkens met de juiste code; niet in deze repo).
+    Oud (alleen het hele beeld): 142/186 (76%). Nieuw (hele beeld + 3 uitsneden + verscherpt, sterk en licht):
+    153/186 (82%), meestal al bij de eerste stap. Geprobeerd en niet gebruikt: verkleinen, vergroten,
+    zwart-wit (Otsu), contrast oprekken; die voegden niets toe of maakten het slechter. Wat blijft mislukken
+    zijn vooral wazige foto's (camera te dichtbij). Eén echte misser (andere, wel geldige code) als eerste
+    lezing; daarom telt een code pas na twee gelijke lezingen.
+51. **Etiket scannen meertalig** (versie 47): ook Scandinavische en Tsjechische woorden (fedt, kolhydrat,
+    kostfiber, …) en kcal als getallenpaar "1957/466" (alleen als kcal ≈ kJ ÷ 4,184). De terugval op de vaste
+    EU-volgorde probeert eerst streng en daarna ook regels met alleen een getal. Eerlijk: een etiket met
+    lichte letters op gekleurde, gekreukte folie (een Engelse haverreep) leest Tesseract ook dan maar half; de tip
+    in de app is daarom: alleen de tabel in beeld.
