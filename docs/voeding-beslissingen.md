@@ -211,3 +211,10 @@ Keuzes die niet (helemaal) in `docs/voeding-prompt.md` stonden, met de reden. St
     EU-volgorde probeert eerst streng en daarna ook regels met alleen een getal. Eerlijk: een etiket met
     lichte letters op gekleurde, gekreukte folie (een Engelse haverreep) leest Tesseract ook dan maar half; de tip
     in de app is daarom: alleen de tabel in beeld.
+52. **Eetmoment als recept opslaan** (versie 48): onder elk eetmoment met items staat "🍲 Als recept opslaan".
+    Het opent het gewone receptformulier vooringevuld (naam "<Eetmoment> van <dag>", 1 portie, elk item als
+    ingrediënt met de gegeten gram); hetzelfde product twee keer wordt één ingrediënt met de grammen opgeteld
+    (`ingredientenUitRegels` in kern.js). Je past het aan en bewaart het zelf; het recept is dan te zoeken en
+    toe te voegen als elk ander product (en gaat mee met je account). Een ingrediënt bewaart zijn eigen
+    waarden per 100 g, zodat een later gecorrigeerd product het oude recept niet stilletjes verandert.
+    Ook opgelost: een zoekopdracht die nog liep terwijl je al een product koos gaf een JS-fout.

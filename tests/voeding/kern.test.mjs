@@ -186,3 +186,24 @@ test('instellingen: de oude standaarddoelen (boven 2000 kcal) worden bijgewerkt,
   assert.deepEqual(eigen.doelen, { kcal: 2500, eiwit: 180, kh: 250, vet: 80 })
   assert.deepEqual(eigen.doelenPct, { eiwit: 29, kh: 40, vet: 29 })
 })
+
+test('eetmoment als recept: zelfde product telt op, verwijderd en leeg wordt overgeslagen', async () => {
+  const { ingredientenUitRegels, receptWaarden } = await import('../../public/sportagenda/voeding/kern.js')
+  const brood = { kcal: 250, eiwit: 10, kh: 43, vet: 3, vezel: 6 }
+  const regels = [
+    { productId: 'nevo:1', name: 'Volkorenbrood', grams: 70, unit: 'g', per100: brood },
+    { productId: 'nevo:2', name: 'Kipfilet', grams: 100, unit: 'g', per100: { kcal: 109, eiwit: 23, kh: 0, vet: 2, vezel: 0 } },
+    { productId: 'nevo:1', name: 'Volkorenbrood', grams: 35, unit: 'g', per100: brood },
+    { productId: 'nevo:9', name: 'Verwijderd', grams: 50, deleted: true },
+    { productId: 'nevo:8', name: 'Zonder gram', grams: 0, per100: brood },
+    { productId: null, name: 'Losse regel', grams: 20, unit: 'g', per100: brood },
+    { productId: null, name: 'Losse regel', grams: 20, unit: 'g', per100: brood },
+  ]
+  const i = ingredientenUitRegels(regels)
+  assert.deepEqual(i.map((x) => [x.naam, x.gram]), [['Volkorenbrood', 105], ['Kipfilet', 100], ['Losse regel', 20], ['Losse regel', 20]])
+  assert.ok(i.every((x) => !('_unit' in x) && !('unit' in x)))
+  // Het recept geeft dezelfde kcal als de regels samen: 105 g brood (262,5) + 100 g kip (109) + 2 × 20 g (100)
+  const w = receptWaarden({ ingredienten: i, porties: 1 })
+  assert.ok(Math.abs(w.totaal.kcal - (262.5 + 109 + 100)) < 0.01)
+  assert.deepEqual(ingredientenUitRegels(null), [])
+})
