@@ -65,6 +65,45 @@ export function middenVan(bron, breedte, hoogte, canvas = document.createElement
   return canvas
 }
 
+/**
+ * Verscherpen (unsharp mask op de grijswaarden). Bij een iets wazige foto (camera te dichtbij om
+ * scherp te stellen) leest de scanner de streepjes dan vaak alsnog.
+ * Gemeten op 186 echte foto's van barcodes (testset van ZXing): +4 met kracht 1, +6 met kracht 3,
+ * samen +7 bovenop het gewone beeld en de uitsneden.
+ */
+export function verscherp(bron, kracht = 3, canvas = document.createElement('canvas')) {
+  // Een <video> heeft zijn echte maat in videoWidth/videoHeight.
+  const W = (canvas.width = bron.videoWidth || bron.width)
+  const H = (canvas.height = bron.videoHeight || bron.height)
+  const g = canvas.getContext('2d', { willReadFrequently: true })
+  g.drawImage(bron, 0, 0)
+  const im = g.getImageData(0, 0, W, H)
+  const d = im.data
+  const grijs = new Float32Array(W * H)
+  for (let i = 0; i < grijs.length; i++) grijs[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]
+  for (let y = 1; y < H - 1; y++)
+    for (let x = 1; x < W - 1; x++) {
+      const i = y * W + x
+      const blur = (grijs[i - 1] + grijs[i + 1] + grijs[i - W] + grijs[i + W] + grijs[i]) / 5
+      const v = grijs[i] + kracht * 2 * (grijs[i] - blur)
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v
+    }
+  g.putImageData(im, 0, 0)
+  return canvas
+}
+
+/**
+ * Wat de scanner bij beeld nummer [stap] probeert: het hele beeld, de uitsneden, en daarna
+ * hetzelfde verscherpt (om en om sterk en licht). Geeft { bron, uitsnede, kracht }.
+ */
+export function stapVan(stap) {
+  const per = UITSNEDEN.length + 1
+  const fase = stap % (2 * per)
+  const uitsnede = (fase % per) - 1 // -1 = hele beeld
+  const kracht = fase < per ? 0 : Math.floor(stap / (2 * per)) % 2 ? 1 : 3
+  return { uitsnede, kracht }
+}
+
 export function maakDetector() {
   detectorPromise ||= (async () => {
     const eigen = await nativeDetector()
@@ -124,17 +163,22 @@ export async function startScanner(video, onCode) {
   let stopped = false
   let busy = false
   let ronde = 0
+  // Een code pas accepteren als hij twee keer is gelezen. In de test met 186 echte foto's las de
+  // scanner één keer een verkeerde (wel geldige) code; in een bewegend camerabeeld herhaalt zo'n
+  // misser zich zelden, de goede code wel. Kost ongeveer een tiende seconde.
+  const gezien = new Map()
   const canvas = document.createElement('canvas')
-  // Om de beurt: het hele beeld, dan de uitsneden van het midden; vanaf ±1 s ook met ZXing erbij.
+  const scherpCanvas = document.createElement('canvas')
+  // Om de beurt: het hele beeld, de uitsneden van het midden, en daarna verscherpt; na ±1 s ook ZXing erbij.
   const probeer = async () => {
     const stap = ronde++
-    const fase = stap % (UITSNEDEN.length + 1)
-    if (fase === 0) return detector.detect(video)
-    const midden = middenVan(video, video.videoWidth, video.videoHeight, canvas, fase - 1)
-    const codes = await detector.detect(midden)
+    const { uitsnede, kracht } = stapVan(stap)
+    let beeld = uitsnede < 0 ? video : middenVan(video, video.videoWidth, video.videoHeight, canvas, uitsnede)
+    if (kracht) beeld = verscherp(uitsnede < 0 ? video : beeld, kracht, scherpCanvas)
+    const codes = await detector.detect(beeld)
     if (codes.length || stap < 8) return codes
     const reserve = await reserveDetector()
-    return reserve ? reserve.detect(midden) : []
+    return reserve ? reserve.detect(beeld) : []
   }
   const stop = () => {
     stopped = true
@@ -147,7 +191,13 @@ export async function startScanner(video, onCode) {
       busy = true
       try {
         const codes = await probeer()
-        const hit = codes.find((c) => c.rawValue)
+        let hit = null
+        for (const c of codes) {
+          if (!c.rawValue) continue
+          const n = (gezien.get(c.rawValue) || 0) + 1
+          gezien.set(c.rawValue, n)
+          if (n >= 2) hit = c
+        }
         if (hit && !stopped) {
           try {
             navigator.vibrate?.(30)

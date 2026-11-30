@@ -230,15 +230,17 @@ function herstelGetallen(t) {
 // Het label mag overal in de regel staan (OCR zet er vaak rommel voor), maar niet midden in een woord
 // ("melkeiwitten" telt dus niet). (?![a-z]) in plaats van \b, zodat "vet0g" ook werkt.
 const ETIKET = {
-  vet: /(?<![a-z])(totaal\s*)?(vetten|vet|fats|fat|matières grasses|fett)(?![a-z])/g,
-  kh: /(?<![a-z])(koolhydraten|koolhydraat|carbohydrates?|glucides|kohlenhydrate)(?![a-z])/g,
+  // Ook Scandinavisch (fedt, kolhydrat, karbohydrater, kulhydrater, kostfiber) en Tsjechisch (tuky,
+  // sacharidy, bílkoviny, vláknina): meertalige etiketten op geïmporteerde repen en koeken.
+  vet: /(?<![a-z])(totaal\s*)?(vetten|vet|fats|fat|matières grasses|fett|fedt|tuky)(?![a-z])/g,
+  kh: /(?<![a-z])(koolhydraten|koolhydraat|carbohydrates?|glucides|kohlenhydrate|kolhydrat(?:er)?|karbohydrat(?:er)?|kulhydrat(?:er)?|sacharidy)(?![a-z])/g,
   // "eiweib": OCR leest de ß vaak als B.
-  eiwit: /(?<![a-z])(eiwitten|eiwit|proteins?|protéines|eiwei(?:ß|ss|b|s))(?![a-z])/g,
-  vezel: /(?<![a-z])(voedingsvezels?|vezels?|fibres?|fibers?|dietary fib(re|er)|ballaststoffe)(?![a-z])/g,
+  eiwit: /(?<![a-z])(eiwitten|eiwit|proteins?|protéines|eiwei(?:ß|ss|b|s)|protein(?:er)?|bílkoviny)(?![a-z])/g,
+  vezel: /(?<![a-z])(voedingsvezels?|vezels?|fibres?|fibers?|dietary fib(re|er)|ballaststoffe|kostfiber|kostfibre|vláknina)(?![a-z])/g,
 }
 // Direct na het label moet een getal komen (eventueel na : | . - of <); anders is het lopende tekst.
 const NA_LABEL = /^[\s:|.\-–]*<?\s*\d/
-const WAARVAN = /waarvan|verzadig|onverzadig|suikers?\b|sugars?\b|saturat|of which|dont|davon|polyol|zetmeel|starch/
+const WAARVAN = /waarvan|verzadig|onverzadig|suikers?\b|sugars?\b|saturat|of which|dont|davon|polyol|zetmeel|starch|varav|hvorav|heraf|z toho|sukker|mättat|mettet|mættede/
 
 /**
  * Mogelijke waarden voor het eerste getal na een label. OCR leest de "g" vaak als "9" en laat soms de
@@ -313,13 +315,19 @@ const ENERGIE = /k\s*[ce]?\s*a\s*[l1i]|k\s*j(?![a-z])/
  * best bij de kcal past. Voor etiketten waar de naam over meerdere regels staat en de waarde
  * daardoor naast een andere naam terechtkomt.
  */
-function volgordeWaarden(lines, kcal) {
-  const start = lines.findIndex((l) => ENERGIE.test(l) || /energ/.test(l))
+function volgordeWaarden(lines, kcal, los = false) {
+  // Begin bij de energieregel: "energie", "kcal"/"kJ", of het getallenpaar kJ/kcal ("1957/466").
+  const paar = new RegExp(`(^|\\D)\\d{3,4}\\s*/\\s*${kcal}(\\D|$)`)
+  const isEnergie = (l) => ENERGIE.test(l) || paar.test(l)
+  const start = lines.findIndex((l) => isEnergie(l) || /energ/.test(l))
   if (start < 0) return null
   const reeks = []
   for (const l of lines.slice(start)) {
     if (STOP.test(l)) break
-    if (ENERGIE.test(l) || !/[a-z]{3}/.test(l)) continue
+    // Ook regels met alleen een getal: in meertalige tabellen leest OCR de getallen vaak los van de namen.
+    // Los (tweede poging): ook regels met alleen een getal, want in meertalige tabellen leest OCR de
+    // getallen vaak los van de namen. Eerst streng, omdat losse getallen ook ruis kunnen zijn.
+    if (isEnergie(l) || /energ/.test(l) || !/\d/.test(l) || (!los && !/[a-z]{3}/.test(l))) continue
     // Eerste losse getal (spatie ervoor, spatie of eenheid erna) dat geen percentage is; "/9aVon" telt niet.
     const m = l.match(/(?:^|[\s|:])(<?\s*\d+(?:[.,]\d+)?\s*(?:mg|g|gr)?)(?=\s|$|[|)\]])(?!\s*%)/)
     if (!m) continue
@@ -375,6 +383,18 @@ export function parseEtiket(tekst) {
     const doel = kjNaarKcal(kjs[0])
     out.kcal = kcals.find((v) => Math.abs(v - doel) <= Math.max(5, doel * 0.04)) ?? round(doel, 0)
   } else if (kcals.length) out.kcal = kcals[0]
+  else {
+    // "1957/466" zonder eenheden ernaast ("(kJ/kcal)" staat op een andere regel): alleen als het
+    // tweede getal echt het eerste in kcal is (kJ ÷ 4,184, ± 3%).
+    for (const m of flat.matchAll(/(?<![\d.,])(\d{3,4})\s*\/\s*(\d{2,3})(?![\d.,])/g)) {
+      const kj = getal(m[1])
+      const kc = getal(m[2])
+      if (kj <= 4000 && Math.abs(kc - kjNaarKcal(kj)) <= Math.max(3, kc * 0.03)) {
+        out.kcal = kc
+        break
+      }
+    }
+  }
   const cands = { eiwit: [], kh: [], vet: [], vezel: [] }
   const gezien = new Set()
   for (const line of lines) {
@@ -401,8 +421,13 @@ export function parseEtiket(tekst) {
   const compleet = ['eiwit', 'kh', 'vet'].every((k) => out[k] !== null)
   const klopt = (o) => o.kcal && Math.abs(4 * o.eiwit + 4 * o.kh + 9 * o.vet + 2 * (o.vezel || 0) - o.kcal) <= o.kcal * 0.1
   if (out.kcal && !compleet) {
-    const v = volgordeWaarden(lines, out.kcal)
-    if (v && klopt({ ...v, kcal: out.kcal })) Object.assign(out, v)
+    for (const los of [false, true]) {
+      const v = volgordeWaarden(lines, out.kcal, los)
+      if (v && klopt({ ...v, kcal: out.kcal })) {
+        Object.assign(out, v)
+        break
+      }
+    }
   }
   const p =
     flat.match(/(?:per\s*)?portie\s*\(?\s*(?:van\s*)?(\d+(?:[.,]\d+)?)\s*(g|ml|9(?=\s*\)))/) ||

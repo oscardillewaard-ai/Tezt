@@ -204,3 +204,31 @@ test('kcal: de waarde bij de eerste kJ wint van de portiekolom', () => {
   assert.equal(parseEtiket('Energie 489 kJ / 116 kcal\nper 100 g 1629 kJ / 385 kcal').kcal, 116) // eerste kJ telt
   assert.equal(parseEtiket('Energie 1629kJ/ 489kJ/\n116 kcal 385 kcal\nVet 6,7 g').kcal, 385) // past bij 1629 kJ
 })
+
+test('meertalig etiket (Engels/Scandinavisch) met kJ/kcal als "1957/466"', () => {
+  const t = `Typical values Per 100g Per 80g bar
+Energy / Energi (kJ/kcal) 1957/466 1565/372
+Fat / Fedt 24.7g 19.7g
+of which saturates / varav mättat / hvorav mettet fett 9.6g 7.8g
+Carbohydrate / Kolhydrat / Karbohydrater / Kulhydrater 51.5g 41.2g
+of which sugars / varav sockerarter / hvorav sukker 26.7g 21.4g
+Fibre / Kostfiber 5.2g 4.2g
+Protein 7.7g 6.1g
+Salt 0.49g 0.39g`
+  const w = parseEtiket(t)
+  assert.deepEqual([w.kcal, w.vet, w.kh, w.vezel, w.eiwit, w.controle], [466, 24.7, 51.5, 5.2, 7.7, true])
+})
+
+test('kJ/kcal-paar alleen als het echt klopt (geen datum of willekeurige breuk)', () => {
+  assert.equal(parseEtiket('houdbaar tot 1200/300\nvet 3 g').kcal, null)
+  assert.equal(parseEtiket('Energi (kJ/kcal) 1957/466').kcal, 466)
+})
+
+test('echte OCR van een meertalige reep (alleen de tabel): de kcal via "1957/466"', () => {
+  const t = `* * 2 TV [NAR (GSINFORMATION / WERINGSI 1 1009 | Pe +4
+ee  Ipsavinen Ipse veder Vaer NME 1957/466 _|,156Sl8
+Stessen wanten : 9.6 18
+FSachariy/ Kolhydrat  Karbohydrater ! Kulhydrater /Y6atdvôpaxec 7 51.59 4129
+8 wacky /Narav sockerarter / hvorav sukker / heraf sukkerarter / € Tov omo{uy oakxapa 26.79 21.49`
+  assert.equal(parseEtiket(t).kcal, 466)
+})
