@@ -123,6 +123,22 @@ export function receptWaarden(recept) {
   }
 }
 
+/**
+ * Dagboekregels (bijv. één eetmoment) als ingrediënten van een recept. Hetzelfde product (zelfde
+ * product-id en eenheid) telt als één ingrediënt met de grammen opgeteld; regels zonder product-id
+ * blijven los. Geeft [{ productId, naam, gram, per100 }].
+ */
+export function ingredientenUitRegels(regels) {
+  const uit = []
+  for (const r of regels || []) {
+    if (!r || r.deleted || !num(r.grams)) continue
+    const zelfde = r.productId && uit.find((i) => i.productId === r.productId && i._unit === (r.unit || 'g'))
+    if (zelfde) zelfde.gram = round(zelfde.gram + r.grams, 1)
+    else uit.push({ productId: r.productId || null, naam: r.name, gram: r.grams, per100: per100(r.per100), _unit: r.unit || 'g' })
+  }
+  return uit.map(({ _unit, ...i }) => i)
+}
+
 // ---------- Open Food Facts ----------
 
 export const OFF_FIELDS = 'product_name,product_name_nl,brands,nutriments,serving_size,quantity'

@@ -17,6 +17,7 @@ import {
   num,
   per100,
   receptWaarden,
+  ingredientenUitRegels,
   round,
   somMacros,
   tijdAmsterdam,
@@ -374,6 +375,7 @@ function tekenDag() {
                 .join('')}
         <div class="v-meal-acties">
           <button type="button" class="linkbtn v-add" data-v="toevoegen" data-meal="${meal}">+ Toevoegen</button>
+          ${list.length ? `<button type="button" class="linkbtn v-alsrecept" data-v="alsrecept" data-meal="${esc(meal)}">🍲 Als recept opslaan</button>` : ''}
           ${vorigeMaaltijd(meal).length ? `<button type="button" class="linkbtn v-gisteren" data-v="gisteren" data-meal="${meal}">↺ Zoals ${esc(dagLabel(verschuif(dag, -1)).toLowerCase())}</button>` : ''}
         </div>`
         }
@@ -595,6 +597,7 @@ async function onClick(e) {
     if (v === 'wis') return wisAlles()
     if (v === 'product') return openProductForm(el.dataset.id ? productVanId(el.dataset.id) : null)
     if (v === 'recept') return openRecept(el.dataset.id ? productVanId(el.dataset.id) : null)
+    if (v === 'alsrecept') return receptUitMoment(el.dataset.meal)
     if (v === 'wis-product') return wisProduct(el.dataset.id)
   } catch (err) {
     ctx.showToast(err?.message || 'Er ging iets mis')
@@ -781,8 +784,11 @@ function openToevoegen(meal) {
   let zichtbaar = []
   let alleLokaal = false
   const toon = () => {
+    // Een zoekopdracht die nog liep terwijl je al een product koos: het venster is dan vervangen.
+    const tabs = sheet.querySelector('.v-tabs')
+    if (!tabs || !results.isConnected) return
     const q = input.value.trim()
-    sheet.querySelector('.v-tabs').hidden = !!q
+    tabs.hidden = !!q
     if (q) {
       const lokaal = zoek(alleProducten(), q)
       const key = offKey(q)
@@ -1277,7 +1283,20 @@ async function wisProduct(id) {
 
 // ---------- Recepten ----------
 
-function openRecept(recept) {
+/**
+ * Een eetmoment van de huidige dag als recept: de naam van het moment, elk item als ingrediënt
+ * met de gram die je at. Het formulier opent vooringevuld; je kunt het nog aanpassen en bewaart het zelf.
+ * Hetzelfde product twee keer? Dan telt het als één ingrediënt met de grammen opgeteld.
+ */
+function receptUitMoment(meal) {
+  const lijst = regels.filter((r) => momentVan(r) === meal)
+  if (!lijst.length) return ctx.showToast('Dit eetmoment is nog leeg')
+  const ingredienten = ingredientenUitRegels(lijst)
+  const naam = momenten().find((m) => m.id === meal)?.naam || 'Recept'
+  openRecept({ id: `recept:${uid()}`, naam: `${naam} van ${dagLabel(dag).toLowerCase()}`, porties: 1, ingredienten, bron: 'recept', eenheid: 'g' }, { nieuw: true })
+}
+
+function openRecept(recept, { nieuw = false } = {}) {
   const r = recept ? structuredClone(recept) : { id: `recept:${uid()}`, naam: '', porties: 1, ingredienten: [], bron: 'recept', eenheid: 'g' }
   const tekenIngr = () => {
     const w = receptWaarden(r)
@@ -1298,7 +1317,8 @@ function openRecept(recept) {
   vSheet(
     `
     <form method="dialog" class="v-sheet">
-      <h2>${recept ? 'Recept aanpassen' : 'Nieuw recept'}</h2>
+      <h2>${recept && !nieuw ? 'Recept aanpassen' : 'Nieuw recept'}</h2>
+      ${nieuw ? '<p class="muted">Gemaakt van dit eetmoment. Pas de naam, de porties of de hoeveelheden aan en tik op Recept opslaan.</p>' : ''}
       <div class="row">
         <label class="field">Naam<input name="naam" value="${esc(r.naam)}" required maxlength="200" /></label>
         <label class="field">Aantal porties<input name="porties" inputmode="numeric" value="${r.porties}" required /></label>

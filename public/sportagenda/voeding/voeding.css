@@ -319,7 +319,8 @@
   margin-top: 0;
 }
 
-.v-gisteren {
+.v-gisteren,
+.v-alsrecept {
   color: var(--muted);
 }
 
