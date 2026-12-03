@@ -47,3 +47,30 @@ Keuzes die niet (helemaal) in `docs/coach-prompt.md` stonden, met de reden. Stee
 7. **"Wat is er nieuw"** zegt voor Oscar niet "speciaal voor de liefste", maar heeft een eigen intro (`nieuwIntro`).
 8. **Lint was al rood vóór deze opdracht** (3 fouten): de React-hooksregel zag de functie `useEmoji` in `app.js` aan voor
    een hook. Hernoemd naar `emojiGekozen`; verder niets veranderd.
+
+## Worker
+
+9. **Geen terugval met een eigen token nodig.** Tarapp opent sinds v44 alleen na inloggen met Google, dus op elk
+   toestel van Oscar is er een account-sessie. `coach.js` hergebruikt die via een nieuwe export
+   `ingelogdeGebruiker` in `account.js` (dezelfde controle: geldige sessie én nog toegang).
+10. **Het account bepaalt het profiel, niet de app.** De Worker kijkt alleen naar `TARAPP_COACH_PROFIELEN`. Een account
+    dat daar niet in staat, krijgt 403. Een `plan.json` met een ander `profiel` dan de map wordt niet doorgegeven.
+11. **Schrijven gaat altijd via de KV-wachtrij** (`coach:q:<profiel>:<tijd>-<id>`): de app krijgt meteen 200, daarna
+    schrijft de Worker (`waitUntil`). Lukt GitHub niet, dan blijft het item staan en probeert de Worker het opnieuw bij
+    het volgende coachverzoek en elke 15 minuten via de cron-trigger. De volgorde blijft behouden; bij de eerste fout
+    stopt een ronde.
+12. **Idempotent:** elk id dat de app meestuurt, wordt 45 dagen onthouden (`coach:id:<profiel>:<id>`). Daarnaast is
+    samenvoegen zelf idempotent, dus dubbel verwerken kan geen kwaad.
+13. **Validatie staat in code** (`coach/kern.js`, gedeeld met de app). De JSON-schema's in healthbridge-data beschrijven
+    precies hetzelfde contract voor de coach; een Action daar controleert de bestanden die de coach neerzet. Een
+    JSON-schema-validator in de Worker zou een extra afhankelijkheid zijn voor hetzelfde resultaat.
+14. **Lezen:** KV-cache van 3 minuten; daarna vraagt de Worker GitHub met `If-None-Match` (een 304 kost geen
+    rate-limit). Is GitHub even weg, dan geeft de Worker de laatste bekende versie. Naar de app gaat een eigen ETag
+    (de sha van het bestand), zodat de app een 304 krijgt als er niets veranderd is.
+15. **Commitberichten** zijn neutraal ("coach: check-in 2027-01-14 (oscar)"): geen scores of pijn in berichten of logs.
+16. **Statusregel "Open"**: naast `gedaan`/`aangepast`/`overgeslagen` kent de status ook `open`, zodat "toch niet
+    gedaan" (vinkje weg) ook bij de coach goed terechtkomt.
+17. **De briefing-routes uit de tweede versie van de opdracht** (`GET /coach/briefing`, `POST /coach/antwoord`) zitten
+    meteen in `coach.js`, zodat de Worker maar één keer open hoeft.
+18. **De test-job in de workflow draait nu ook `npm ci`** (voor jsdom in de Tara-regressietest) en de coachtests. De
+    workflow start ook bij wijzigingen in `app.js`, `profielen.js` en `coach/`, zodat de regressietest altijd meedraait.

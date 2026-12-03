@@ -17,12 +17,16 @@
 //   GET  /voeding/export?person=oscar&from=YYYY-MM-DD&to=YYYY-MM-DD   (Bearer <lees-token>)
 //   /account/config, /account/login, /account/logout, /account/sync: inloggen met Google en alles
 //                                                                synchroniseren (zie account.js)
+//   /coach/config, /coach/plan, /coach/berichten, /coach/briefing, /coach/checkin, /coach/status,
+//   /coach/antwoord: de coachkoppeling met healthbridge-data (zie coach.js); de cron-trigger werkt
+//                    daarvan de schrijfwachtrij af
 //
 // Tokens staan alleen als SHA-256-hash in KV. Een dagboek ("book") is van één
 // persoon op één of meer van zijn/haar apparaten. Het lees-token geeft alleen
 // toegang tot de export, en alleen als "Doorsturen naar Healthbridge" aan staat.
 
 import { accountRoute } from './account.js'
+import { coachActief, coachCron, coachRoute } from './coach.js'
 import { OFF_FIELDS, BOOK_RE, TOKEN_RE, PERSONEN, bouwExport, datumsTussen, maandVan, parseOff, normaliseerBarcode, schoonRegel, voegSamen } from '../../public/sportagenda/voeding/kern.js'
 
 const ALLOWED_ORIGINS = ['https://oscardillewaard-ai.github.io', 'http://localhost:5173', 'http://localhost:4173']
@@ -36,7 +40,8 @@ function cors(request) {
   return {
     'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
     'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match',
+    'Access-Control-Expose-Headers': 'ETag',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   }
@@ -285,7 +290,7 @@ async function authByAnyBook(kv, request) {
 
 const userAgent = (env) => `Tarapp/${env?.APP_VERSION || 'dev'} (${env?.OFF_CONTACT || 'https://github.com/oscardillewaard-ai/Tezt'})`
 
-async function statusPage(kv) {
+async function statusPage(kv, env) {
   const lines = ['Tarapp Voeding sync-server', '', '✅ De worker draait.']
   if (!kv) lines.push('❌ Er is nog geen opslag (KV) gekoppeld. De deploy-workflow maakt die normaal zelf aan.')
   else {
@@ -296,6 +301,7 @@ async function statusPage(kv) {
       lines.push(`❌ Opslag gekoppeld, maar schrijven lukt niet: ${err?.message || err}`)
     }
   }
+  lines.push(coachActief(env) ? '✅ De coachkoppeling staat aan.' : 'ℹ️ De coachkoppeling staat uit (geen HEALTHBRIDGE_TOKEN of TARAPP_COACH_PROFIELEN).')
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
 }
 
@@ -306,10 +312,11 @@ export default {
     const url = new URL(request.url)
     const path = url.pathname.replace(/\/+$/, '') || '/'
     const kv = findKv(env)
-    if (path === '/' && request.method === 'GET') return statusPage(kv)
+    if (path === '/' && request.method === 'GET') return statusPage(kv, env)
     if (!kv) return json({ error: 'Geen opslag gekoppeld aan de sync-server' }, 500, headers)
     try {
       if (path.startsWith('/account/')) return await accountRoute(path, request, env, kv, headers)
+      if (path.startsWith('/coach/')) return await coachRoute(path, request, env, kv, headers, ctx)
       if (path === '/voeding/register' && request.method === 'POST') return await register(kv, request, headers)
       if (path === '/voeding/export' && request.method === 'GET') return await exportDays(kv, request, headers, url)
       if (path === '/voeding/off-zoek' && request.method === 'GET') return await offSearch(kv, request, headers, url, env)
@@ -325,6 +332,11 @@ export default {
       return json({ error: 'interne fout' }, 500, headers)
     }
     return json({ error: 'not found' }, 404, headers)
+  },
+
+  // Cron-trigger (wrangler.toml): schrijfwachtrij van de coach afwerken als GitHub eerder niet wilde.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(coachCron(env, findKv(env)).catch(() => {}))
   },
 }
 
