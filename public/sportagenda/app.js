@@ -178,9 +178,9 @@ const typeById = (id) => state.types.find((t) => t.id === id) || { id, name: 'On
 // Eigen icoon van de activiteit (icons.js), in de kleur van die activiteit.
 // Zelf toegevoegde activiteiten houden hun emoji.
 // Onder Meer kun je in plaats daarvan emoji kiezen (settings.emoji).
-const useEmoji = () => !!state.settings?.emoji
+const emojiGekozen = () => !!state.settings?.emoji
 const typeIcon = (t, cls = '') =>
-  TYPE_ICONS.includes(t.id) && !useEmoji()
+  TYPE_ICONS.includes(t.id) && !emojiGekozen()
     ? `<span class="tico t-${t.id} ${cls}">${svgIcon(t.id)}</span>`
     : `<span class="tico emo ${cls}">${esc(t.emoji || '⭐')}</span>`
 // Overige plaatjes met een emoji als tegenhanger (tabbalk, totalen, welkomstscherm).
@@ -190,7 +190,7 @@ const ICON_EMOJI = {
   druppel: '🩸', weegschaal: '⚖️', voeding: '🍎',
 }
 const iconOrEmoji = (name, cls = '') =>
-  useEmoji() && ICON_EMOJI[name] ? `<span class="emo-ico ${cls}">${ICON_EMOJI[name]}</span>` : svgIcon(name, cls)
+  emojiGekozen() && ICON_EMOJI[name] ? `<span class="emo-ico ${cls}">${ICON_EMOJI[name]}</span>` : svgIcon(name, cls)
 function renderTabIcons() {
   document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = iconOrEmoji(el.dataset.icon)))
 }
@@ -202,8 +202,19 @@ const isRunType = tracksShin
 // Plek van de pijnscore: standaard de scheen; een geladen trainingsblok kan een
 // andere plek noemen ("Kniepijn ≤2/10" -> knie).
 const painSpot = (s) => (s?.blockId && state.blocks.find((b) => b.id === s.blockId)?.painSpot) || 'scheen'
+// Pijnplekken als lijst: het blok (of coachplan) van de training, anders die van het profiel.
+// Oude blokken met één plek (painSpot) blijven werken; voor Tara is dit altijd ['scheen'] of die ene plek.
+const painSpots = (s) => {
+  const b = s?.blockId && state.blocks.find((x) => x.id === s.blockId)
+  if (Array.isArray(b?.pijnplekken) && b.pijnplekken.length) return b.pijnplekken
+  if (b?.painSpot) return [b.painSpot]
+  const plan = coachAan() && state.blocks.find((x) => x.bron === 'coach' && Array.isArray(x.pijnplekken) && x.pijnplekken.length)
+  return plan ? plan.pijnplekken : profielCfg().pijnplekken || ['scheen']
+}
 const painLabel = (s) => {
-  const p = painSpot(s)
+  const spots = painSpots(s)
+  if (spots.length > 1) return 'Pijn'
+  const p = spots[0] || painSpot(s)
   return `${p.charAt(0).toUpperCase()}${p.slice(1)}pijn`
 }
 const shinClass = (v) => (v <= 2 ? 'low' : v <= 5 ? 'mid' : 'high')
@@ -221,6 +232,117 @@ function sessionsBetween(fromK, toK) {
 
 function sortSessions(list) {
   return list.slice().sort((a, b) => (a.time || '99').localeCompare(b.time || '99'))
+}
+
+// ---------- Profiel (Oscar / Tara) ----------
+// De lijst en wat er per profiel anders is, staan in profielen.js. Zonder profiel (of als dat script
+// ontbreekt) is alles zoals Tarapp altijd was: dat is Tara.
+const PROF = globalThis.TarappProfielen
+const appProfiel = () => (PROF?.geldig(state.settings?.profiel) ? state.settings.profiel : null)
+const profielCfg = () => PROF?.PROFIELEN[appProfiel() || 'tara'] || {}
+const profielNaam = () => profielCfg().naam || 'Tara'
+
+// Eenmalig: de persoon uit Voeding ("voeding.instellingen") wordt het startprofiel, zodat niemand het
+// opnieuw hoeft te kiezen. Eerst een back-up (coach.backup.profiel); de oude sleutel blijft gewoon staan.
+function migreerProfiel() {
+  if (!PROF || appProfiel()) return
+  let raw = null
+  try {
+    raw = localStorage.getItem('voeding.instellingen')
+    const { profiel, nieuw } = PROF.migreerProfiel(state.settings, raw)
+    if (!nieuw) return
+    if (!localStorage.getItem('coach.backup.profiel')) {
+      localStorage.setItem('coach.backup.profiel', JSON.stringify({ gemaakt: new Date().toISOString(), settings: state.settings || null, voedingInstellingen: raw }))
+    }
+    state.settings ||= {}
+    state.settings.profiel = profiel
+    save()
+  } catch {
+    // Geen opslag (of geen back-up mogelijk): dan niet migreren; Tarapp vraagt het profiel gewoon.
+  }
+}
+
+function zetProfiel(p) {
+  if (!PROF?.geldig(p)) return
+  state.settings ||= {}
+  state.settings.profiel = p
+  save()
+}
+
+// Coachkoppeling en ochtend-check-in: per apparaat aan of uit (coach.aan / coach.checkin),
+// zolang je niets kiest volgen ze het profiel (Oscar aan, Tara uit).
+const coachVlag = (k, standaard) => {
+  try {
+    const v = localStorage.getItem(k)
+    return v === null ? standaard : v === '1'
+  } catch {
+    return standaard
+  }
+}
+const coachAan = () => coachVlag('coach.aan', !!profielCfg().coach)
+const checkinAan = () => coachVlag('coach.checkin', !!profielCfg().checkin)
+
+function renderProfielKeuze() {
+  return `
+    <div class="welcome-screen profiel-keuze">
+      <img class="welcome-logo" src="icons/icon-192.png" alt="" />
+      <h1>Hoi! 👋</h1>
+      <p class="tagline">Wie gebruikt Tarapp op dit apparaat?</p>
+      <div class="profiel-knoppen">
+        ${(PROF?.LIJST || []).map((p) => `<button type="button" class="btn primary block" data-action="kies-profiel" data-profiel="${p}">${esc(PROF.PROFIELEN[p].naam)}</button>`).join('')}
+      </div>
+      <p class="muted">Tarapp past zich daarop aan. Wijzigen kan later onder Meer → Profiel.</p>
+    </div>`
+}
+
+// Hartslagzones: uit het coachplan, zelf ingesteld, of de standaard van het profiel.
+function profielZones() {
+  const plan = coachAan() && state.blocks.find((b) => b.bron === 'coach' && b.zones)
+  if (plan) return { zones: plan.zones, bron: 'uit het coachplan' }
+  if (state.settings?.zones) return { zones: state.settings.zones, bron: 'zelf ingesteld' }
+  if (profielCfg().zones) return { zones: profielCfg().zones, bron: `standaard voor ${profielNaam()}` }
+  return { zones: null, bron: '' }
+}
+
+function renderProfielCard() {
+  const cur = appProfiel()
+  const { zones, bron } = profielZones()
+  const max = (k) => (zones?.[k] ? zones[k][1] : '')
+  return `
+    <section class="card">
+      <h2>Wie gebruikt Tarapp?</h2>
+      <div class="segmented" role="radiogroup" aria-label="Profiel">
+        ${(PROF?.LIJST || []).map((p) => `<button type="button" class="${cur === p ? 'on' : ''}" role="radio" aria-checked="${cur === p}" data-action="kies-profiel" data-profiel="${p}">${esc(PROF.PROFIELEN[p].naam)}</button>`).join('')}
+      </div>
+      <p class="muted">Tarapp past zich aan: je welkom en complimentjes, de pijnvraag na een training (${esc(painSpots(null).join(', '))}), de ochtend-check-in en de coachkoppeling. Ben je ingelogd, dan gaat je profiel mee naar je andere apparaten.</p>
+    </section>
+    <section class="card">
+      <h2>Hartslagzones</h2>
+      <p>${zones ? esc(PROF.zonesTekst(zones)) : 'Nog geen zones ingesteld.'}</p>
+      ${bron ? `<p class="muted">${esc(bron)}</p>` : ''}
+      <form id="zones-form" class="zones-form">
+        ${['Z1', 'Z2', 'Z3', 'Z4'].map((k) => `<label class="field">${k} tot en met<input name="${k}" inputmode="numeric" pattern="[0-9]*" value="${max(k)}" placeholder="slagen" /></label>`).join('')}
+        <div class="actions">
+          ${state.settings?.zones ? '<button type="button" class="btn" data-action="zones-wis">Standaard</button>' : ''}
+          <button type="submit" class="btn primary">Zones bewaren</button>
+        </div>
+      </form>
+      <p class="muted">Z5 begint vanzelf boven Z4. Zet de coach zones in je plan, dan gaan die voor.</p>
+    </section>`
+}
+
+function bewaarZones(form) {
+  const fd = new FormData(form)
+  const b = ['Z1', 'Z2', 'Z3', 'Z4'].map((k) => Number(String(fd.get(k) || '').trim()))
+  if (b.some((x) => !Number.isInteger(x) || x < 60 || x > 230) || b.some((x, i) => i && x <= b[i - 1])) {
+    alert('Vul vier oplopende hartslagen in (tussen 60 en 230), bijvoorbeeld 125, 156, 172 en 187.')
+    return
+  }
+  state.settings ||= {}
+  state.settings.zones = { Z1: [0, b[0]], Z2: [b[0] + 1, b[1]], Z3: [b[1] + 1, b[2]], Z4: [b[2] + 1, b[3]], Z5: [b[3] + 1, 220] }
+  save()
+  render()
+  showToast('Hartslagzones bewaard 💓')
 }
 
 // ---------- UI-state ----------
@@ -261,7 +383,7 @@ function renderWelcome() {
   return `
     <div class="welcome-screen">
       <img class="welcome-logo" src="icons/icon-192.png" alt="" />
-      <h1>Hoi Tara! 💛</h1>
+      <h1>${esc(profielCfg().welkom || 'Hoi Tara! 💛')}</h1>
       <p class="tagline">Welkom in Tarapp, jouw eigen sportagenda.<br />${esc(dailyCompliment())}</p>
       <ul class="welcome-list">
         <li><span>${iconOrEmoji('agenda')}</span><div><strong>Agenda</strong>Plan gym, klimmen, wandelen en meer, per week of per maand.</div></li>
@@ -297,6 +419,12 @@ function render() {
     return
   }
   document.body.classList.remove('gate')
+  migreerProfiel()
+  if (PROF && !appProfiel()) {
+    document.body.classList.add('welcome')
+    view.innerHTML = renderProfielKeuze()
+    return
+  }
   const welcome = !state.settings?.welcomed
   document.body.classList.toggle('welcome', welcome)
   if (welcome) {
@@ -387,12 +515,14 @@ const CHEERS = [
 function dailyCompliment() {
   const d = new Date()
   const dayNr = Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86400000)
-  return COMPLIMENTS[dayNr % COMPLIMENTS.length]
+  const lijst = profielCfg().complimenten || COMPLIMENTS
+  return lijst[dayNr % lijst.length]
 }
 
 // Aanmoediging, met op een tweede regel eventueel een leuk getal (km, kg ...).
 function cheer(extra = '') {
-  const text = CHEERS[Math.floor(Math.random() * CHEERS.length)]
+  const lijst = profielCfg().cheers || CHEERS
+  const text = lijst[Math.floor(Math.random() * lijst.length)]
   showToast(extra ? `${text}\n${extra}` : text)
 }
 
@@ -643,8 +773,8 @@ function openChangelog(sinceVersion = 0) {
     `
     <form method="dialog">
       <div class="cl-hearts" aria-hidden="true"><span>💛</span><span>💖</span><span>💛</span><span>💗</span><span>💛</span></div>
-      <h2 class="cl-title">${updated ? 'Nieuw voor jou, Tara! 💛' : 'Alles wat er nieuw is, Tara 💛'}</h2>
-      <p class="muted cl-intro">${updated ? `Tarapp is bijgewerkt naar versie ${APP_VERSION}, speciaal voor de liefste 💖` : 'Alles wat er voor jou gemaakt is, met liefde 💖'}</p>
+      <h2 class="cl-title">${updated ? `Nieuw voor jou, ${esc(profielNaam())}! 💛` : `Alles wat er nieuw is, ${esc(profielNaam())} 💛`}</h2>
+      <p class="muted cl-intro">${profielCfg().nieuwIntro ? esc(profielCfg().nieuwIntro[updated ? 0 : 1].replace('{v}', APP_VERSION)) : updated ? `Tarapp is bijgewerkt naar versie ${APP_VERSION}, speciaal voor de liefste 💖` : 'Alles wat er voor jou gemaakt is, met liefde 💖'}</p>
       <div class="changelog">
         ${entries
           .map(
@@ -1656,6 +1786,7 @@ const MORE_PAGES = {
   herinneringen: { title: 'Herinneringen', render: () => renderRemindersCard() },
   overzicht: { title: 'Overzicht', render: () => renderOverview() },
   account: { title: 'Account', render: () => '<div id="account-root"><p class="muted">Laden…</p></div>' },
+  profiel: { title: 'Profiel', render: () => renderProfielCard() },
 }
 
 // ---------- Voeding (eigen module in voeding/, pas geladen als je hem opent) ----------
@@ -1702,6 +1833,9 @@ function mountVoeding() {
         // Gewicht staat in de gegevens van Tarapp zelf; Voeding toont de kaart en de grafiek.
         gewichtKaart: (k) => renderWeightCard(k),
         naTekenen: () => wireWeightChart(),
+        // Het profiel van Tarapp is leidend; Voeding bewaart "persoon" alleen nog als terugval.
+        profiel: () => appProfiel(),
+        zetProfiel: (p) => zetProfiel(p),
       }),
     )
     .catch(() => {
@@ -1805,11 +1939,12 @@ function renderMore() {
       <label class="pref-row">
         <span class="pref-ico" style="background:#f97316">${svgIcon('smiley')}</span>
         <span class="pref-label">Emoji in plaats van icoontjes<small>Zoals 🏃 🧗 🥾 bij je trainingen</small></span>
-        <input type="checkbox" class="switch" data-setting="emoji" ${useEmoji() ? 'checked' : ''} aria-label="Emoji in plaats van icoontjes" />
+        <input type="checkbox" class="switch" data-setting="emoji" ${emojiGekozen() ? 'checked' : ''} aria-label="Emoji in plaats van icoontjes" />
       </label>
     </div>
     <h3 class="pref-head">Trainen</h3>
     <div class="pref-list card">
+      ${PROF ? row({ page: 'profiel', icon: 'smiley', color: '#db2777', label: 'Profiel', sub: 'Wie gebruikt Tarapp · hartslagzones', value: appProfiel() ? profielNaam() : '' }) : ''}
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}
@@ -5113,6 +5248,19 @@ const actions = {
     window.scrollTo(0, 0)
   },
   'show-changelog': () => openChangelog(0),
+  'kies-profiel': (el) => {
+    const eerste = !appProfiel()
+    if (el.dataset.profiel === appProfiel()) return
+    zetProfiel(el.dataset.profiel)
+    render()
+    window.scrollTo(0, 0)
+    showToast(eerste ? profielCfg().welkom || 'Hoi Tara! 💛' : `Profiel: ${profielNaam()}`)
+  },
+  'zones-wis': () => {
+    if (state.settings) delete state.settings.zones
+    save()
+    render()
+  },
   'show-welcome': () => {
     state.settings ||= {}
     state.settings.welcomed = false
@@ -5144,6 +5292,12 @@ const actions = {
 view.addEventListener('click', (e) => {
   const el = e.target.closest('[data-action]')
   if (el && actions[el.dataset.action]) actions[el.dataset.action](el)
+})
+
+view.addEventListener('submit', (e) => {
+  if (e.target.id !== 'zones-form') return
+  e.preventDefault()
+  bewaarZones(e.target)
 })
 
 view.addEventListener('input', (e) => {

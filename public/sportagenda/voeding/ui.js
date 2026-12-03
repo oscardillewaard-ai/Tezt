@@ -198,8 +198,18 @@ function bewaarInst() {
 
 // ---------- Laden ----------
 
+/** Het profiel van Tarapp (Meer → Profiel) is leidend; "persoon" blijft als terugval bewaard. */
+function volgProfiel() {
+  const p = ctx?.profiel?.()
+  if (!inst || !p || p === inst.persoon) return
+  if (!inst.persoon) inst.doorsturen = null // "Doorsturen" volgt dan de persoon, zoals bij de eerste keuze
+  inst.persoon = p
+  bewaarInst()
+}
+
 async function laad() {
   inst = db.leesInstellingen()
+  volgProfiel()
   // Koppel-link van een ander apparaat van dezelfde persoon (#voeding=...).
   const persoon = leesApparaatLink(location.hash)
   if (persoon) {
@@ -264,6 +274,7 @@ export async function mount(el, context) {
     await laadPromise
   }
   if (root !== el) return
+  volgProfiel()
   teken()
   clearInterval(pollTimer)
   pollTimer = setInterval(() => {
@@ -659,6 +670,7 @@ function kiesPersoon(p) {
   // "Doorsturen" volgt de persoon, tenzij je hem zelf hebt omgezet.
   if (nieuw) inst.doorsturen = null
   bewaarInst()
+  ctx.zetProfiel?.(p) // één keuze voor heel Tarapp
   syncNu(inst)
   teken()
   if (nieuw) ctx.showToast(`Hoi ${p === 'oscar' ? 'Oscar' : 'Tara'}! Tik op + Toevoegen bij een maaltijd 🍽️`)

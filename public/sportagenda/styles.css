@@ -3513,3 +3513,25 @@ body.is-dragging .toast {
 .login-klein { font-size: 0.85rem; color: #a8a29e; max-width: 360px; margin: 8px 0 0; }
 .login-screen .account-privacy { text-align: left; max-width: 360px; color: #d6d3d1; font-size: 0.9rem; }
 .login-screen .account-privacy li { color: #a8a29e; }
+
+/* Profielkeuze (eerste keer openen) */
+.profiel-knoppen {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  margin-top: auto;
+}
+.profiel-knoppen + .muted {
+  margin-top: 16px;
+}
+.welcome-screen .profiel-knoppen .btn.primary {
+  margin-top: 0;
+}
+.zones-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+.zones-form .actions {
+  grid-column: 1 / -1;
+}

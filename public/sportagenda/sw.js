@@ -8,6 +8,7 @@ const SHELL = [
   'themes.css',
   'app.js',
   'plan5k.js',
+  'profielen.js',
   'icons.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
