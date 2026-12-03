@@ -92,6 +92,17 @@ test('opstarten: plan komt in de agenda als blok, met melding; vaste ids; eigen 
   assert.ok(calls.every((c) => c.auth === `Bearer ${'x'.repeat(43)}`), 'alleen de account-sessie, geen GitHub-token')
 })
 
+test('tab Coach staat tussen Voeding en Schema\'s, met een stip zolang er iets open staat', async () => {
+  const tabs = [...doc.querySelectorAll('.tabbar button')].filter((b) => !b.hidden).map((b) => b.dataset.tab)
+  assert.deepEqual(tabs, ['week', 'voeding', 'coach', 'schemas', 'meer'])
+  assert.ok(doc.querySelector('.tabbar [data-tab="coach"]').classList.contains('stip'), 'check-in open en nieuwe briefing: stip')
+  assert.equal($('#coach-vandaag'), null, 'niet meer in de agenda')
+  klik(doc.querySelector('.tabbar [data-tab="coach"]'))
+  await wacht(50)
+  assert.ok($('#coach-vandaag'), 'coachblok in de tab Coach')
+  assert.ok($('#coach-root'), 'verbinding en archief in de tab Coach')
+})
+
 test('briefing lezen en een vraag met één tik beantwoorden', async () => {
   const kaart = $('#coach-vandaag .coach-briefing-kaart')
   assert.ok(kaart, 'briefingkaart bovenaan vandaag')
@@ -137,6 +148,7 @@ test('ochtend-check-in: één tik per vraag, lokaal bewaard en verstuurd, met ve
   assert.equal(p.ochtend.rusthartslag, null, 'niet ingevuld = null, nooit 0')
   assert.equal(p.verkeerslicht.kleur, 'rood')
   assert.equal($('#coach-vandaag .coach-checkin'), null, 'ingevuld: kaart weg')
+  assert.ok(!doc.querySelector('.tabbar [data-tab="coach"]').classList.contains('stip'), 'alles gedaan en gelezen: geen stip')
   assert.match($('#coach-vandaag .coach-licht.rood').textContent, /Vandaag niet hardlopen/)
 })
 
@@ -177,14 +189,17 @@ test('pijnvraag na een training: drie plekken, RPE en mank; null waar niets is i
   assert.deepEqual(na.pijn_tijdens, { knie: 2, 'hiel links': 4, 'hiel rechts': null })
 })
 
-test('Meer → Coach: schakelaars, verbinding, berichten en het briefing-archief', async () => {
-  t.run(`ui.tab = 'meer'; ui.morePage = 'coach'; render()`)
+test('Meer → Coach: schakelaars; tab Coach: verbinding, berichten en het briefing-archief', async () => {
+  t.run(`ui.tab = 'coach'; render()`)
   await wacht(50)
-  assert.ok($('[data-coach-vlag="coach.aan"]').checked)
   assert.match($('#coach-root').textContent, /Nu ophalen/)
   assert.match($('#coach-root').textContent, /Opbouw naar de trail/)
   assert.ok($('#coach-root .coach-archief [data-briefing="2026-12-03"]'))
   assert.equal($('#coach-root').textContent.includes('Nog te versturen: 0'), true)
+  t.run(`ui.tab = 'meer'; ui.morePage = 'coach'; render()`)
+  await wacht(50)
+  assert.ok($('[data-coach-vlag="coach.aan"]').checked)
+  assert.equal($('#coach-root'), null, 'Meer → Coach heeft alleen de schakelaars')
 })
 
 test('koppeling uit: niets meer ophalen of versturen, coachblok weg, gegevens blijven', async () => {
@@ -192,7 +207,7 @@ test('koppeling uit: niets meer ophalen of versturen, coachblok weg, gegevens bl
   el.checked = false
   el.dispatchEvent(new t.w.Event('change', { bubbles: true }))
   assert.equal(t.w.localStorage.getItem('coach.aan'), '0')
-  assert.equal($('#coach-root'), null)
+  assert.ok(doc.querySelector('.tabbar [data-tab="coach"]').hidden, 'koppeling uit: geen Coach-tab')
   const voor = calls.length
   doc.dispatchEvent(new t.w.Event('visibilitychange'))
   t.run(`ui.tab = 'week'; render()`)

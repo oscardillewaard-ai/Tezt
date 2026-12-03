@@ -1,6 +1,6 @@
 // Network-first: haal altijd de nieuwste versie op als er internet is, val
 // terug op de cache als je offline bent (bijv. in de gym zonder bereik).
-const CACHE = 'sportagenda-v49'
+const CACHE = 'sportagenda-v50'
 const SHELL = [
   './',
   'index.html',

@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '49' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '50' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -187,7 +187,7 @@ const typeIcon = (t, cls = '') =>
 const ICON_EMOJI = {
   agenda: '📅', overzicht: '📊', schemas: '🏋️', meer: '⚙️', gym: '🏋️', slot: '🔒',
   hardlopen: '🏃', klimmen: '⛰️', vink: '✅', herhaal: '🔁', horloge: '⌚',
-  druppel: '🩸', weegschaal: '⚖️', voeding: '🍎',
+  druppel: '🩸', weegschaal: '⚖️', voeding: '🍎', coach: '📋',
 }
 const iconOrEmoji = (name, cls = '') =>
   emojiGekozen() && ICON_EMOJI[name] ? `<span class="emo-ico ${cls}">${ICON_EMOJI[name]}</span>` : svgIcon(name, cls)
@@ -458,15 +458,18 @@ function render() {
   topActions.innerHTML = ui.tab === 'week' ? calToggle() : ''
   if (ui.tab === 'voeding' && !voedingTonen()) ui.tab = 'overzicht'
   if (ui.tab === 'overzicht' && voedingTonen()) ui.tab = 'meer'
+  if (ui.tab === 'coach' && !coachAan()) ui.tab = 'week'
   renderTabbar()
-  const renderers = { week: renderWeek, overzicht: renderOverview, schemas: renderSchemas, meer: renderMore, voeding: renderVoedingTab }
+  const renderers = { week: renderWeek, overzicht: renderOverview, schemas: renderSchemas, meer: renderMore, voeding: renderVoedingTab, coach: renderCoachTab }
   const scrolling = ui.tab === 'week' && ui.calMode === 'week' && agendaScrolls()
   const anchor = scrolling ? scrollAnchor() : null
   view.innerHTML = renderers[ui.tab]()
   if (ui.tab === 'voeding') mountVoeding()
   if (ui.tab === 'meer' && ui.morePage === 'account') mountAccount()
-  if (ui.tab === 'meer' && ui.morePage === 'coach') mountCoach('mountMeer', 'coach-root')
-  if (ui.tab === 'week') mountCoach('mountVandaag', 'coach-vandaag')
+  if (ui.tab === 'coach') {
+    mountCoach('mountVandaag', 'coach-vandaag')
+    mountCoach('mountMeer', 'coach-root')
+  }
   if (anchor) restoreScrollAnchor(anchor)
   watchMoreWeeks(scrolling)
   fitAgenda()
@@ -598,6 +601,12 @@ function afterTick(s, big = false) {
 
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 const CHANGELOG = [
+  {
+    v: 50,
+    items: [
+      '📋 Coach heeft nu een eigen tab onderin, tussen Voeding en Schema\'s: je ochtend-check-in, het verkeerslicht, de briefing en berichten staan daar bij elkaar. Een rood stipje betekent: check-in nog open, of iets nieuws van de coach',
+    ],
+  },
   {
     v: 49,
     items: [
@@ -932,7 +941,7 @@ function renderWeek() {
       </div>
       <button class="iconbtn" data-action="next-week" aria-label="Volgende week">›</button>
     </div>
-    <div class="compliment">💛 ${esc(dailyCompliment())}</div>${isCurrent && coachAan() ? '<div id="coach-vandaag"></div>' : ''}
+    <div class="compliment">💛 ${esc(dailyCompliment())}</div>
     ${(() => {
       const bw = blockWeekAt(ws)
       return bw ? `<div class="block-week">📋 ${esc(blockWeekText(bw.week))}</div>` : ''
@@ -1048,7 +1057,7 @@ function renderWeekScroll() {
   title.textContent = 'Tarapp'
   const base = startOfWeek(new Date())
   let html = `
-    <div class="compliment">💛 ${esc(dailyCompliment())}</div>${coachAan() ? '<div id="coach-vandaag"></div>' : ''}
+    <div class="compliment">💛 ${esc(dailyCompliment())}</div>
     <button class="btn block load-earlier" data-action="weeks-earlier">↑ Eerdere weken</button>`
   for (let w = ui.scrollFrom; w <= ui.scrollTo; w++) {
     const ws = addDays(base, 7 * w)
@@ -1812,7 +1821,19 @@ function renderTabbar() {
     btn.dataset.tab = id
     btn.innerHTML = `<span data-icon="${id}">${iconOrEmoji(id)}</span>${id === 'voeding' ? 'Voeding' : 'Overzicht'}`
   }
+  // Coach als eigen tab tussen Voeding (of Overzicht) en Schema's, alleen met de koppeling aan.
+  const cb = document.querySelector('.tabbar [data-tab="coach"]')
+  if (cb) {
+    cb.hidden = !coachAan()
+    cb.classList.toggle('stip', !cb.hidden && !!coachMod?.stip?.())
+  }
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab))
+}
+
+// Tab Coach: check-in, verkeerslicht, briefing en berichten bovenaan; verbinding en archief eronder.
+const renderCoachTab = () => {
+  title.textContent = 'Coach'
+  return '<div id="coach-vandaag"></div><div id="coach-root"><p class="muted">Laden…</p></div><p class="muted coach-instellingen">Coachkoppeling en ochtend-check-in aan of uit: Meer → Coach.</p>'
 }
 
 const renderVoedingTab = () => {
@@ -1942,6 +1963,7 @@ function coachCtx() {
     coachAan,
     checkinAan,
     naTekenen: () => fitAgenda(),
+    tabStip: () => renderTabbar(),
     // Activiteit uit het plan zorgen dat hij bestaat (standaardlijst eerst, anders die van de coach).
     zorgVoorType: (t) => {
       const x = state.types.find((y) => y.id === t.id)
@@ -1989,13 +2011,13 @@ function renderCoachPagina() {
       ${
         aan
           ? `<label class="pref-row">
-        <span class="pref-label">Ochtend-check-in<small>Kaart bovenaan vandaag, vanaf 04:00</small></span>
+        <span class="pref-label">Ochtend-check-in<small>Kaart bovenaan de tab Coach, vanaf 04:00</small></span>
         <input type="checkbox" class="switch" data-coach-vlag="coach.checkin" ${checkinAan() ? 'checked' : ''} aria-label="Ochtend-check-in" />
       </label>`
           : '<p class="muted">Uit: Tarapp haalt niets op en stuurt niets. Wat al op dit apparaat staat, blijft bewaard.</p>'
       }
     </section>
-    ${aan ? '<div id="coach-root"><p class="muted">Laden…</p></div>' : ''}`
+    ${aan ? '<p class="muted">Je check-in, briefing, berichten en de verbinding staan in de tab Coach onderin.</p>' : ''}`
 }
 if (accountIngelogd()) startCoach()
 
@@ -2032,7 +2054,7 @@ function renderMore() {
     <h3 class="pref-head">Trainen</h3>
     <div class="pref-list card">
       ${PROF ? row({ page: 'profiel', icon: 'smiley', color: '#db2777', label: 'Profiel', sub: 'Wie gebruikt Tarapp · hartslagzones', value: appProfiel() ? profielNaam() : '' }) : ''}
-      ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Schema, check-in en briefing van je coach', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
+      ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Coachkoppeling en ochtend-check-in aan of uit', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}

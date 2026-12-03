@@ -105,12 +105,13 @@ test('Oscar met de coachkoppeling uit: coach/ui.js wordt niet geladen; de pijnvr
   t.sluit()
 })
 
-test('Oscar met de koppeling aan (standaard voor zijn profiel): coach/ui.js laadt en het coachvak staat in deze week', () => {
+test('Oscar met de koppeling aan (standaard voor zijn profiel): coach/ui.js laadt en de tab Coach is er', () => {
   const st = JSON.stringify({ version: 1, types: [], templates: [], sessions: [], series: [], plans: [], blocks: [], body: { weights: {}, period: [] }, settings: { welcomed: true, seenVersion: 999, medAdded: true, profiel: 'oscar' } })
   const t = laadTarapp({ ls: { 'sportagenda.v1': st } })
   assert.ok(t.imports().includes('./coach/ui.js'))
+  assert.ok(!t.view().includes('id="coach-vandaag"'), 'niet meer in de agenda')
+  assert.equal(t.w.document.querySelector('.tabbar [data-tab="coach"]').hidden, false)
+  t.run(`ui.tab = 'coach'; render()`)
   assert.ok(t.view().includes('id="coach-vandaag"'))
-  t.run(`actions['next-week']()`)
-  assert.ok(!t.view().includes('id="coach-vandaag"'), 'alleen in de huidige week')
   t.sluit()
 })

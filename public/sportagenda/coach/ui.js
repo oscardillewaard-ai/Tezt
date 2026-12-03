@@ -285,7 +285,7 @@ function bewaarOchtend(ochtend) {
   concept = null
 }
 
-// ---------- Vandaag (bovenaan de agenda) ----------
+// ---------- Vandaag (bovenaan de tab Coach) ----------
 
 function lichtHtml(c) {
   const v = c?.verkeerslicht
@@ -319,7 +319,16 @@ function berichtenHtml() {
 
 let vandaagEl = null
 
-/** Coachblok bovenaan de agenda (alleen in de huidige week, alleen met de koppeling aan). */
+/** Stip op de Coach-tab: check-in nog open (na 04:00), of een nieuw bericht of een nieuwe briefing. */
+export function stip() {
+  if (!actief()) return false
+  const checkinOpen = ctx.checkinAan() && tijdNu() >= '04:00' && !checkinVan(dag())?.ochtend
+  const gelezen = new Set(lees(LS.gelezen, []) || [])
+  const nieuwBericht = (lees(LS.berichten, {})?.berichten || []).some((b) => !gelezen.has(b.id))
+  return checkinOpen || nieuwBericht || B.nieuweBriefing()
+}
+
+/** Coachblok bovenaan de tab Coach (alleen met de koppeling aan). */
 export function mountVandaag(el, c) {
   ctx = c
   laadCss()
@@ -331,11 +340,13 @@ export function mountVandaag(el, c) {
   B.koppelKaart(el, ctx)
   el.onclick = (e) => klikVandaag(e, el)
   ctx.naTekenen?.()
+  ctx.tabStip?.()
 }
 
 function tekenOpnieuw() {
   if (vandaagEl?.isConnected) mountVandaag(vandaagEl, ctx)
   if (meerEl?.isConnected) mountMeer(meerEl, ctx)
+  ctx?.tabStip?.()
 }
 
 function klikVandaag(e, el) {

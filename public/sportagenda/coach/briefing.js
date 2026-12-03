@@ -200,6 +200,12 @@ export function renderBriefing(b, { esc, datum = b?.datum, antwoorden: gegeven =
   }
 }
 
+/** Is er een recente briefing die nog niet geopend is? (stip op de Coach-tab) */
+export function nieuweBriefing(vandaag = amsDatum()) {
+  const n = nieuwste(vandaag)
+  return !!n && !isGezien(n.datum, n.briefing)
+}
+
 /** Kaart bovenaan vandaag (leeg als er geen recente briefing is). */
 export function kaartHtml(ctx, vandaag = amsDatum()) {
   const n = nieuwste(vandaag)
