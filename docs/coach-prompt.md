@@ -1,4 +1,4 @@
-# Claude Code-opdracht: profielen (Oscar/Tara) en coachkoppeling in Tarapp
+# Claude Code-opdracht: profielen (Oscar/Tara), coachkoppeling en briefing in Tarapp
 
 > Open een Claude Code-sessie met **beide** repo's:
 > - `oscardillewaard-ai/Tezt`: Tarapp (`public/sportagenda/`) en de Worker (`proxy/voeding/`);
@@ -58,6 +58,7 @@ Lees vóór je iets bouwt (en vat het in 10–15 regels samen in `docs/coach-bes
 | B | **Coach → Tarapp** | de coach zet schema's, aanpassingen en berichten in Tarapp, via bestanden in healthbridge-data die de Worker doorgeeft |
 | C | **Tarapp → coach** | ochtend-check-in (knie, hiel links en rechts, ...), scores na een training en sessiestatus gaan meteen naar healthbridge-data |
 | D | **Direct verkeerslicht** | de app geeft na elke check-in meteen groen / geel / rood advies, met drempels die de coach in het plan zet |
+| E | **Briefing in Tarapp** | de dagelijkse coachbriefing (training, knie/hiel, macro's, micro's, tips) verschijnt in Tarapp; vragen van de coach beantwoord je met één tik |
 
 ```
 Coach (Claude) ──git push──▶ healthbridge-data/coach/oscar/plan.json, berichten.json
@@ -131,6 +132,8 @@ coach/
   oscar/berichten.json            # schrijft de coach
   oscar/checkins/YYYY-MM-DD.json  # schrijft de Worker
   oscar/status/YYYY-MM-DD.json    # schrijft de Worker
+  oscar/briefing/YYYY-MM-DD.json  # schrijft de coach (dagelijkse briefing, §7b)
+  oscar/antwoorden/YYYY-MM-DD.json # schrijft de Worker (antwoorden op vragen uit de briefing)
   tara/...                        # pas als Tara de koppeling aanzet
 ```
 
@@ -283,6 +286,51 @@ Ook "bericht gelezen" gaat mee als status.
   de app het plan niet uit zichzelf.
 - De kleur en de reden gaan mee in het check-in-bestand.
 
+## 7b. Deel E: de briefing in Tarapp
+Oscar wil zo min mogelijk in Claude lezen en terugtypen. De coach schrijft elke ochtend (±05:45) een briefing naar
+`coach/oscar/briefing/YYYY-MM-DD.json`; Tarapp toont hem.
+
+**Formaat** (`coach/schema/briefing.schema.json`):
+```json
+{
+  "schema": "tarapp-briefing/1",
+  "profiel": "oscar",
+  "datum": "2027-01-14",
+  "modus": "dag",
+  "gemaakt": "2027-01-14T05:47:00+01:00",
+  "kop": "Knie/hiel: 🟡 — Skiberg van vandaag wordt 6 km vlak rustig",
+  "secties": [
+    { "titel": "Gisteren", "type": "tabel", "kolommen": ["gepland", "gedaan", "km", "hm"], "rijen": [["rustig 6 km", "6,2 km", "6,2", "12"]] },
+    { "titel": "Vandaag", "type": "lijst", "items": ["Gym A — benen", "kcal-doel 2.950"] },
+    { "titel": "Debrief", "type": "tekst", "tekst": "HR netjes in Z2, drift 3%." }
+  ],
+  "voeding": {
+    "gisteren": { "kcal": 2710, "eiwit_g": 162, "kh_g": 330, "vet_g": 81, "vezels_g": 31, "volledig": true },
+    "doel":     { "kcal": 2950, "eiwit_g": 175, "kh_g": 350, "vet_g": 78, "vezels_g": 35 },
+    "week":     { "kcal": 2800, "eiwit_g": 168, "kh_g": 335, "vet_g": 80, "vezels_g": 29, "dagen_volledig": 5 },
+    "micros": [
+      { "stof": "ijzer", "eenheid": "mg", "min": 9, "max": 12, "referentie": 11, "status": "ok", "bron": "geschat", "zekerheid": "middel" }
+    ],
+    "tips": ["Kalium laag deze week: aardappel of banaan bij de lunch."]
+  },
+  "herstel": { "gewicht_7d": 83.4, "rusthartslag": 51, "hrv": 58, "slaap_min": 412, "signalen": [] },
+  "vragen": [
+    { "id": "sessie-gisteren", "tekst": "Hoe voelde de run van gisteren?", "opties": ["Makkelijk", "Goed", "Zwaar"], "vrij": true }
+  ]
+}
+```
+- **Weergave:** een kaart "Coachbriefing" bovenaan vandaag (met de `kop` erin), tik → volledige briefing in de
+  stijl van Tarapp. Secties `tekst`, `lijst` en `tabel` generiek renderen. Een **voedingsweergave** met balken voor
+  kcal en macro's tegen het doel (gisteren en weekgemiddelde) en een micro-tabel met statuskleur (ok / laag /
+  onbekend / boven grens) en het label gemeten/geschat. Onbekende velden negeren, nooit crashen.
+- **Vragen:** als knoppen (`opties`), met optioneel een kort tekstveld (`vrij`). Antwoorden gaan via
+  `POST /coach/antwoord` naar `coach/oscar/antwoorden/YYYY-MM-DD.json` (`{ vraag_id, antwoord, tekst, tijd }`,
+  samenvoegen per dag). Wat de check-in al vraagt (knie, hiel), stelt de briefing niet opnieuw.
+- **Melding:** is er een nieuwe briefing en staat Tarapp open of komt hij op de voorgrond, dan een badge op de kaart.
+  (Een pushmelding komt van de bestaande geplande taak van de coach; Tarapp hoeft zelf geen push te bouwen.)
+- **Archief:** in Meer → Coach de briefings van de laatste 14 dagen; ouder dan 30 dagen lokaal opruimen.
+- Alleen voor profielen met de coachkoppeling aan. Tara ziet niets.
+
 ## 8. Worker (`proxy/voeding/`, nieuwe module `coach.js` naast `account.js`)
 - **Routes:**
 
@@ -292,6 +340,8 @@ Ook "bericht gelezen" gaat mee als status.
   | `GET /coach/berichten` | geeft de berichten |
   | `POST /coach/checkin` | schrijft een check-in |
   | `POST /coach/status` | schrijft een status |
+  | `GET /coach/briefing?datum=` | geeft de briefing van die dag (standaard vandaag, anders de nieuwste) |
+  | `POST /coach/antwoord` | schrijft een antwoord op een vraag uit de briefing |
 
 - **GitHub-toegang:** via de contents-API met het secret `HEALTHBRIDGE_TOKEN`: een fine-grained token, alleen repo
   `healthbridge-data`, Contents read/write. Repo en branch als vars in `wrangler.toml`
@@ -317,7 +367,7 @@ Ook "bericht gelezen" gaat mee als status.
   dan een `::notice::` en staat de coachkoppeling netjes uit.
 
 ## 9. healthbridge-data
-- Maak het `coach/`-skelet (§5.1) met de vier JSON-schema's en voorbeeldbestanden in `coach/schema/voorbeelden/`.
+- Maak het `coach/`-skelet (§5.1) met de zes JSON-schema's (plan, checkin, status, berichten, briefing, antwoord) en voorbeeldbestanden in `coach/schema/voorbeelden/`.
   Zet **geen** echt plan neer: dat doet de coach.
 - Voeg aan `README.md` een sectie **"Coachkoppeling (voor de coach)"** toe, en een uitgebreidere versie in
   `coach/README.md`:
@@ -335,6 +385,7 @@ Ook "bericht gelezen" gaat mee als status.
   - samenvoegen van een plan: nieuw, gewijzigd, vervallen, door de gebruiker aangepast, afgevinkt verleden blijft;
   - type-mapping, inclusief onbekend type;
   - `verkeerslicht` met alle randgevallen;
+  - briefing renderen: alle sectietypes, ontbrekende en onbekende velden, voedingsbalken en micro-status;
   - profielmigratie (`voeding.persoon` → `profiel`);
   - Tara-regressie: welkom, complimentjes, scheenpijnflow gelijk;
   - Worker-validatie en schrijven naar GitHub (gemockte `fetch`, inclusief `sha`-conflict en wachtrij);
@@ -345,6 +396,7 @@ Ook "bericht gelezen" gaat mee als status.
   - check-in invullen;
   - plan-update zien;
   - rood scenario;
+  - briefing lezen en een vraag met één tik beantwoorden;
   - koppeling uitzetten;
   - offline gebruik.
 
@@ -364,6 +416,7 @@ Ook "bericht gelezen" gaat mee als status.
 ## 12. Voor de coach (zet dit ook in `coach/README.md`)
 - De coach schrijft `coach/oscar/plan.json` en `coach/oscar/berichten.json` met een git-commit op `main` van
   healthbridge-data, en hoogt `versie` op.
+- De coach schrijft elke ochtend `coach/oscar/briefing/<datum>.json` en leest `coach/oscar/antwoorden/` de dag erna.
 - De coach leest `coach/oscar/checkins/` en `coach/oscar/status/` in de dagbriefing, bij een debrief of als Oscar
   iets vraagt.
 - De verkeerslichtdrempels staan in `plan.regels.verkeerslicht`. Pas ze daar aan, niet in de code.
