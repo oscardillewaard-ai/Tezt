@@ -137,14 +137,14 @@ test('ochtend-check-in: één tik per vraag, lokaal bewaard en verstuurd, met ve
   kies('pijn:hiel links', 1)
   kies('pijn:hiel rechts', 1)
   kies('stijfheid', '<5')
-  kies('werkdag', 'middel')
+  assert.equal(kaart.querySelector('[data-c="werkdag"]'), null, 'werkdag zit niet meer in de ochtend-check-in')
   klik(kaart.querySelector('[data-c="opslaan"]'))
   await wacht(50)
   const lokaal = JSON.parse(t.w.localStorage.getItem('coach.checkins'))['2026-12-03']
   assert.deepEqual(lokaal.ochtend.pijn, { knie: 2, 'hiel links': 1, 'hiel rechts': 1 })
   const p = posts('/coach/checkin').at(-1)
   assert.equal(p.ochtend.stijfheid_hiel, '<5')
-  assert.equal(p.ochtend.werkdag, 'middel')
+  assert.ok(!('werkdag' in p.ochtend), 'ochtend stuurt geen werkdag mee (anders wist hij die van na werk)')
   assert.equal(p.ochtend.rusthartslag, null, 'niet ingevuld = null, nooit 0')
   assert.equal(p.verkeerslicht.kleur, 'rood')
   assert.equal($('#coach-vandaag .coach-checkin'), null, 'ingevuld: kaart weg')
@@ -187,6 +187,27 @@ test('pijnvraag na een training: drie plekken, RPE en mank; null waar niets is i
   const na = posts('/coach/checkin').at(-1).na_training[0]
   assert.equal(na.sessie_id, 'run1')
   assert.deepEqual(na.pijn_tijdens, { knie: 2, 'hiel links': 4, 'hiel rechts': null })
+})
+
+test('werkdag: vanaf 15:00 een kaartje in de tab Coach, één tik, gaat als ochtend.werkdag naar de coach', async () => {
+  t.run(`ui.tab = 'coach'; render()`)
+  await wacht(50)
+  assert.equal($('#coach-vandaag .coach-werkdag'), null, 'om 09:30 nog niet')
+  mock.timers.setTime(Date.parse('2026-12-03T15:30:00Z')) // 16:30 in Amsterdam
+  t.run('render()')
+  await wacht(50)
+  const kaart = $('#coach-vandaag .coach-werkdag')
+  assert.ok(kaart, 'na werk: werkdagkaart')
+  assert.ok(doc.querySelector('.tabbar [data-tab="coach"]').classList.contains('stip'), 'werkdag open: stip')
+  klik(kaart.querySelector('[data-c="werkdag"][data-w="zwaar"]'))
+  await wacht(50)
+  assert.deepEqual(posts('/coach/checkin').at(-1).ochtend, { werkdag: 'zwaar' })
+  const lokaal = JSON.parse(t.w.localStorage.getItem('coach.checkins'))['2026-12-03'].ochtend
+  assert.equal(lokaal.werkdag, 'zwaar')
+  assert.deepEqual(lokaal.pijn, { knie: 2, 'hiel links': 1, 'hiel rechts': 1 }, 'de ochtend-check-in blijft staan')
+  assert.equal($('#coach-vandaag .coach-werkdag'), null, 'doorgegeven: kaartje weg')
+  assert.equal($('#coach-vandaag .coach-checkin'), null, 'ochtend-check-in komt niet terug')
+  mock.timers.setTime(Date.parse(NU))
 })
 
 test('Meer → Coach: schakelaars; tab Coach: verbinding, berichten en het briefing-archief', async () => {

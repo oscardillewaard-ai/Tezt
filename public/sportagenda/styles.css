@@ -3556,3 +3556,26 @@ body.is-dragging .toast {
 .zones-form .actions {
   grid-column: 1 / -1;
 }
+
+/* Meer → Meldingen */
+.melding-rij + .melding-rij {
+  border-top: 1px solid var(--line);
+}
+.melding-tijd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 12px;
+  color: var(--muted);
+}
+.melding-tijd select {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+}
+.coach-gewicht {
+  margin-bottom: 12px;
+}
