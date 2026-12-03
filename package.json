@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "audit": "node scripts/audit.mjs",
     "gen:races": "node scripts/gen-famous-races.mjs",
-    "test:voeding": "node --test tests/voeding/*.test.mjs"
+    "test:voeding": "node --test tests/voeding/*.test.mjs",
+    "test:coach": "node --test --test-force-exit tests/coach/*.test.mjs",
+    "test": "npm run test:voeding && npm run test:coach"
   },
   "dependencies": {
     "@types/three": "^0.185.4",

@@ -140,6 +140,16 @@ async function sessieVan(kv, request) {
   return s && s.exp > Date.now() ? { ...s, hash: await sha256(m[1]) } : null
 }
 
+/**
+ * Voor andere onderdelen van de Worker (coach.js): wie is er ingelogd? Zelfde controle als hieronder
+ * (geldige sessie én nog toegang). Geeft { sub, email } of null.
+ */
+export async function ingelogdeGebruiker(env, kv, request) {
+  const s = await sessieVan(kv, request)
+  if (!s || !(await magErin(env, kv, s.email))) return null
+  return { sub: s.sub, email: s.email }
+}
+
 // ---------- Endpoints ----------
 
 const json = (data, status, headers) =>

@@ -7,6 +7,8 @@ name: voeding-worker
 # Account (inloggen met Google): de repo-secrets TARAPP_GOOGLE_CLIENT_ID en TARAPP_ADMIN_EMAILS
 # gaan als Worker-secrets mee; de versleutelsleutel DATA_KEY wordt één keer gemaakt en daarna
 # nooit meer aangeraakt (zie docs/account-stappen-voor-oscar.md).
+# Coachkoppeling: de repo-secrets HEALTHBRIDGE_TOKEN en TARAPP_COACH_PROFIELEN gaan ook als
+# Worker-secrets mee (zie docs/coach-stappen-voor-oscar.md). Ontbreken ze, dan staat de coach uit.
 
 on:
   push:
@@ -15,6 +17,10 @@ on:
       - 'public/sportagenda/voeding/**'
       - 'public/sportagenda/account/**'
       - 'tests/voeding/**'
+      - 'public/sportagenda/coach/**'
+      - 'public/sportagenda/profielen.js'
+      - 'public/sportagenda/app.js'
+      - 'tests/coach/**'
       - '.github/workflows/voeding-worker.yml'
   pull_request:
     paths:
@@ -22,6 +28,10 @@ on:
       - 'public/sportagenda/voeding/**'
       - 'public/sportagenda/account/**'
       - 'tests/voeding/**'
+      - 'public/sportagenda/coach/**'
+      - 'public/sportagenda/profielen.js'
+      - 'public/sportagenda/app.js'
+      - 'tests/coach/**'
       - '.github/workflows/voeding-worker.yml'
   workflow_dispatch:
 
@@ -40,8 +50,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci
       - name: Voeding-tests
         run: node --test tests/voeding/*.test.mjs
+      - name: Coach- en profieltests (met de Tara-regressie)
+        run: node --test --test-force-exit tests/coach/*.test.mjs
 
   deploy:
     needs: test
@@ -52,6 +65,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       TARAPP_GOOGLE_CLIENT_ID: ${{ secrets.TARAPP_GOOGLE_CLIENT_ID }}
       TARAPP_ADMIN_EMAILS: ${{ secrets.TARAPP_ADMIN_EMAILS }}
+      HEALTHBRIDGE_TOKEN: ${{ secrets.HEALTHBRIDGE_TOKEN }}
+      TARAPP_COACH_PROFIELEN: ${{ secrets.TARAPP_COACH_PROFIELEN }}
     defaults:
       run:
         working-directory: proxy/voeding
@@ -103,6 +118,12 @@ jobs:
           else
             echo "::warning::Kon niet nagaan of DATA_KEY bestaat; niets veranderd."
           fi
+      - name: Coach-secrets op de Worker zetten
+        if: steps.token.outputs.ok == 'true'
+        run: |
+          set -euo pipefail
+          if [ -n "$HEALTHBRIDGE_TOKEN" ]; then printf '%s' "$HEALTHBRIDGE_TOKEN" | npx --yes wrangler@4 secret put HEALTHBRIDGE_TOKEN; else echo "::notice::Geen HEALTHBRIDGE_TOKEN: de coachkoppeling staat uit. Zie docs/coach-stappen-voor-oscar.md."; fi
+          if [ -n "$TARAPP_COACH_PROFIELEN" ]; then printf '%s' "$TARAPP_COACH_PROFIELEN" | npx --yes wrangler@4 secret put TARAPP_COACH_PROFIELEN; else echo "::notice::Geen TARAPP_COACH_PROFIELEN: de coachkoppeling staat uit. Zie docs/coach-stappen-voor-oscar.md."; fi
       - name: Controle (statuspagina)
         if: steps.token.outputs.ok == 'true'
         run: |

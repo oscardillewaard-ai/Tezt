@@ -8,10 +8,19 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [vars]
-APP_VERSION = "48"
+APP_VERSION = "49"
 # Contact in de User-Agent voor Open Food Facts (zij vragen erom). Bewust de publieke
 # repo-pagina en geen persoonlijk e-mailadres.
 OFF_CONTACT = "https://github.com/oscardillewaard-ai/Tezt"
+# Coachkoppeling: de privérepo waar de coach plannen en briefings neerzet (zie coach.js).
+# Het token (HEALTHBRIDGE_TOKEN) en welk account bij welk profiel hoort (TARAPP_COACH_PROFIELEN)
+# zijn secrets; die zet de workflow erbij.
+HB_REPO = "oscardillewaard-ai/healthbridge-data"
+HB_BRANCH = "main"
+
+# Elke 15 minuten de schrijfwachtrij van de coach afwerken (als GitHub eerder niet wilde).
+[triggers]
+crons = ["*/15 * * * *"]
 
 [[kv_namespaces]]
 binding = "VOEDING"

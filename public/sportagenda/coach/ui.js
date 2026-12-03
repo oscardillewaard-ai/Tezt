@@ -1,0 +1,529 @@
+// Coachkoppeling: alles wat je ziet (check-in, verkeerslicht, berichten, Meer → Coach) en het ophalen/versturen.
+// Pas geladen als de koppeling aanstaat (app.js: coachAan()). Uit = dit bestand wordt niet geladen en er gaat
+// niets weg; wat lokaal staat (coach.*) blijft bewaard. Lukt het ophalen niet, dan blijft het laatste plan staan.
+
+import * as K from './kern.js'
+import { LS, alleCheckins, bewaarCheckin, checkinVan, lees, nuProberen, schrijf, tijdNu, wachtrij } from './opslag.js'
+import { haalAlles, verstuur } from './sync.js'
+import * as B from './briefing.js'
+
+let ctx = null
+let gestart = false
+let timer = null
+let diffTimer = null
+let bezig = null
+let concept = null // check-in die je aan het invullen bent (of aanpast)
+
+const dag = () => K.amsDatum()
+const actief = () => !!ctx && ctx.coachAan()
+const groot = (p) => (p ? p.charAt(0).toUpperCase() + p.slice(1) : p)
+const MAG_ID = /^[\p{L}\p{N}_.:-]{1,80}$/u
+const REDEN_NAMEN = { pijn: 'Pijn', moe: 'Moe', ziek: 'Ziek', werk: 'Werk', tijd: 'Geen tijd', weer: 'Weer', anders: 'Anders' }
+const STIJF = [
+  ['geen', 'Geen'],
+  ['<5', '< 5 min'],
+  ['5-30', '5–30 min'],
+  ['>30', '> 30 min'],
+]
+const WERK = [
+  ['licht', 'Licht'],
+  ['middel', 'Middel'],
+  ['zwaar', 'Zwaar'],
+]
+
+export const korteDatum = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' })
+const tijdstip = (ms) => new Date(ms).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+function laadCss() {
+  if (typeof document === 'undefined' || document.getElementById('coach-css')) return
+  const l = document.createElement('link')
+  l.id = 'coach-css'
+  l.rel = 'stylesheet'
+  l.href = new URL('./coach.css', import.meta.url).href
+  document.head.append(l)
+}
+
+// ---------- Starten, ophalen, versturen ----------
+
+/** Koppeling starten: nu ophalen, en daarna bij terugkomen in de app, weer online, en elke 15 minuten. */
+export function start(c) {
+  ctx = c
+  laadCss()
+  if (!gestart) {
+    gestart = true
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && ophalen())
+    addEventListener('online', () => {
+      if (!actief()) return
+      nuProberen()
+      ophalen()
+    })
+    // Afvinken, verschuiven, overslaan … : de status gaat even later naar de coach.
+    addEventListener('tarapp:opgeslagen', () => {
+      clearTimeout(diffTimer)
+      diffTimer = setTimeout(stuurStatus, 1500)
+    })
+  }
+  clearInterval(timer)
+  timer = setInterval(ophalen, 15 * 60e3)
+  navigator.serviceWorker?.controller?.postMessage({ type: 'coach-precache' })
+  return ophalen()
+}
+
+/** Koppeling uit: niet meer ophalen of versturen. De lokale gegevens blijven staan. */
+export function stop() {
+  clearInterval(timer)
+  timer = null
+}
+
+export function ophalen() {
+  if (!actief()) return Promise.resolve(null)
+  if (bezig) return bezig
+  const ronde = (async () => {
+    try {
+      const r = await haalAlles({ vandaag: dag() })
+      if (r.plan) pasPlanToe(r.plan)
+      if (r.briefing) B.bewaar(r.briefing.datum, r.briefing.briefing)
+      stuurStatus()
+      tekenOpnieuw()
+      return r
+    } catch {
+      return null
+    }
+  })()
+  bezig = ronde
+  ronde.finally(() => bezig === ronde && (bezig = null))
+  return ronde
+}
+
+const typeInfo = (id) => K.COACH_EXTRA_TYPES.find((t) => t.id === id) || { id, name: groot(id), emoji: '⭐' }
+
+/** Nieuw plan (antwoord van /coach/plan) in de agenda zetten. */
+export function pasPlanToe({ etag, plan, fout }) {
+  const vorige = lees(LS.plan, {}) || {}
+  if (!plan) {
+    schrijf(LS.plan, { ...vorige, etag, fout: fout || null })
+    return null
+  }
+  const waarschuwingen = []
+  let n
+  try {
+    n = K.normaliseerPlan(plan, { waarschuw: (w) => waarschuwingen.push(w) })
+  } catch (e) {
+    schrijf(LS.plan, { ...vorige, etag, fout: e.message })
+    return null
+  }
+  const st = ctx.getState()
+  const blok = st.blocks.find((b) => b.bron === 'coach')
+  // Deze versie staat er al (ook als een ander apparaat hem al toepaste: blokken gaan mee met de account-sync).
+  if (blok && !K.isNieuwer(n.versie, blok.versie)) {
+    schrijf(LS.plan, { ...vorige, etag, versie: blok.versie, naam: n.naam, fout: null })
+    return null
+  }
+  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel() })
+  for (const id of new Set(r.sessions.filter((s) => s.bron === 'coach').map((s) => s.typeId))) ctx.zorgVoorType(typeInfo(id))
+  st.sessions = r.sessions
+  st.blocks = r.blocks
+  ctx.save()
+  schrijf(LS.plan, { etag, versie: n.versie, naam: n.naam, opgehaald: Date.now(), telling: r.telling, wijzigingen: r.wijzigingen, waarschuwingen, fout: null })
+  for (const w of waarschuwingen) console.warn(w)
+  ctx.render()
+  const t = K.tellingTekst(r.telling)
+  melding(t ? `Coach heeft je schema bijgewerkt: ${t}` : 'Coach heeft je schema bijgewerkt', 'Bekijk', openWijzigingen)
+  return r
+}
+
+/** Melding onderin met een eigen knop (de gewone toast kent alleen "Ongedaan maken"). */
+function melding(tekst, knop, actie) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove())
+  const t = document.createElement('div')
+  t.className = 'toast coach-toast'
+  t.innerHTML = `<span>${ctx.esc(tekst)}</span><button type="button">${ctx.esc(knop)}</button>`
+  t.querySelector('button').onclick = () => {
+    t.remove()
+    actie()
+  }
+  ;(ctx.sheet.open ? ctx.sheet : document.body).append(t)
+  setTimeout(() => t.remove(), 8000)
+}
+
+export function openWijzigingen() {
+  const p = lees(LS.plan, {}) || {}
+  const w = p.wijzigingen || []
+  const soort = { nieuw: '➕ Nieuw', aangepast: '✏️ Aangepast', vervallen: '➖ Vervallen', behouden: '📌 Jouw versie blijft' }
+  ctx.openSheet(
+    `
+    <form method="dialog">
+      <h2>📋 Wat de coach veranderde</h2>
+      <p class="muted">${p.naam ? `${ctx.esc(p.naam)} · ` : ''}${p.opgehaald ? `binnen ${ctx.esc(tijdstip(p.opgehaald))}` : ''}</p>
+      ${
+        w.length
+          ? `<ul class="coach-lijst">${w
+              .map((x) => `<li><span class="coach-soort ${x.soort}">${soort[x.soort] || ctx.esc(x.soort)}</span> ${ctx.esc(korteDatum(x.datum))} · ${ctx.esc(x.titel || '')}${x.was ? ` <span class="muted">(was ${ctx.esc(korteDatum(x.was))})</span>` : ''}</li>`)
+              .join('')}</ul>`
+          : '<p class="muted">Geen wijzigingen in je trainingen.</p>'
+      }
+      ${w.some((x) => x.soort === 'behouden') ? '<p class="muted">📌 Trainingen die je zelf aanpaste of verschoof, laat de coach staan. Hij ziet jouw versie.</p>' : ''}
+      <div class="actions"><button type="button" class="btn" id="cancel">Sluiten</button></div>
+    </form>`,
+    () => {},
+  )
+  ctx.sheet.querySelector('#cancel').onclick = ctx.closeSheet
+}
+
+/** Status van coachtrainingen die veranderd is sinds de vorige keer naar de coach sturen (per dag één bestand). */
+export function stuurStatus() {
+  if (!actief()) return
+  const verstuurd = lees(LS.status, {}) || {}
+  const vandaag = dag()
+  const grens = K.plusDagen(vandaag, -30)
+  const perDag = new Map()
+  for (const s of ctx.getState().sessions) {
+    const st = K.statusVanSessie(s)
+    if (!st || st.datum < grens) continue
+    const sleutel = JSON.stringify(st)
+    if (verstuurd[st.sessie_id] === sleutel) continue
+    if (!verstuurd[st.sessie_id] && st.status === 'open') continue // nog niets gebeurd: niets te melden
+    const d = st.datum < vandaag ? st.datum : vandaag
+    if (!perDag.has(d)) perDag.set(d, [])
+    perDag.get(d).push(st)
+    verstuurd[st.sessie_id] = sleutel
+  }
+  if (!perDag.size) return
+  for (const [datum, sessies] of perDag) for (let i = 0; i < sessies.length; i += 30) verstuur('status', { datum, sessies: sessies.slice(i, i + 30) }).catch(() => {})
+  schrijf(LS.status, verstuurd)
+}
+
+// ---------- Check-ins en verkeerslicht ----------
+
+const regels = () => ctx.getState().blocks.find((b) => b.bron === 'coach')?.coachRegels?.verkeerslicht || K.STANDAARD_REGELS
+
+/** Verkeerslicht voor [datum] opnieuw berekenen en lokaal bij de check-in zetten. */
+function herbereken(datum) {
+  const l = K.verkeerslicht(alleCheckins(), regels(), { vandaag: datum })
+  const v = l.kleur ? { kleur: l.kleur, reden: l.reden } : null
+  bewaarCheckin({ datum, verkeerslicht: v }, { profiel: ctx.appProfiel() })
+  return v
+}
+
+/** Na een training (coach/pijn.js): lokaal bewaren, licht bijwerken en naar de coach. */
+export function naTraining(s, deel) {
+  if (!ctx) return
+  const vandaag = dag()
+  const datum = s.date && s.date < vandaag ? s.date : vandaag
+  const item = { sessie_id: MAG_ID.test(s.coachId || '') ? s.coachId : s.id, ...deel }
+  bewaarCheckin({ datum, na_training: [item] }, { profiel: ctx.appProfiel() })
+  const v = herbereken(datum)
+  if (actief()) verstuur('checkin', { datum, na_training: [item], verkeerslicht: v }).catch(() => {})
+  tekenOpnieuw()
+}
+
+const plekken = () => ctx.painSpots(null)
+const heeftHiel = () => plekken().some((p) => p.startsWith('hiel'))
+
+/** Coachtraining met check48 van twee dagen geleden (voor "Knie 48 uur na …?"). */
+function check48Sessie() {
+  if (!plekken().includes('knie')) return null
+  const d = K.plusDagen(dag(), -2)
+  return ctx.getState().sessions.find((s) => s.date === d && s.coachInfo?.check48 && s.coachStatus?.status !== 'overgeslagen' && MAG_ID.test(s.coachId || '')) || null
+}
+
+function nieuwConcept() {
+  const o = checkinVan(dag())?.ochtend || {}
+  return { pijn: { ...(o.pijn || {}) }, stijfheid: o.stijfheid_hiel ?? null, werkdag: o.werkdag ?? null, rusthartslag: o.rusthartslag ?? null, notitie: o.notitie ?? null, check48: o.check48?.knie ?? null }
+}
+
+const chips = (veld, opties, waarde) =>
+  `<div class="coach-chips">${opties.map(([w, naam]) => `<button type="button" class="${waarde === w ? 'on' : ''}" data-c="${veld}" data-w="${ctx.esc(w)}">${ctx.esc(naam)}</button>`).join('')}</div>`
+const schaal = (veld, waarde) =>
+  `<div class="coach-schaal">${Array.from({ length: 11 }, (_, i) => `<button type="button" class="${i <= 2 ? 'low' : i <= 5 ? 'mid' : 'high'} ${waarde === i ? 'on' : ''}" data-c="${ctx.esc(veld)}" data-w="${i}" aria-label="${i}">${i}</button>`).join('')}</div>`
+
+function checkinHtml() {
+  const c = concept
+  const gisteren = checkinVan(K.plusDagen(dag(), -1))?.ochtend
+  const s48 = check48Sessie()
+  return `
+    <section class="card coach-checkin" aria-label="Ochtend-check-in">
+      <div class="coach-kop">
+        <h3>☀️ Ochtend-check-in</h3>
+        ${gisteren ? '<button type="button" class="linkbtn" data-c="zelfde">Zelfde als gisteren</button>' : ''}
+      </div>
+      ${plekken()
+        .map((p) => `<div class="coach-vraag"><span>${ctx.esc(groot(p))} <small class="muted">nu</small></span>${schaal(`pijn:${p}`, c.pijn[p])}</div>`)
+        .join('')}
+      ${heeftHiel() ? `<div class="coach-vraag"><span>Ochtendstijfheid hiel</span>${chips('stijfheid', STIJF, c.stijfheid)}</div>` : ''}
+      <div class="coach-vraag"><span>Werkdag vandaag</span>${chips('werkdag', WERK, c.werkdag)}</div>
+      ${s48 ? `<div class="coach-vraag"><span>Knie 48 uur na ${ctx.esc(s48.title || 'de training')}?</span>${schaal('check48', c.check48)}</div>` : ''}
+      <details class="coach-meer" ${c.rusthartslag || c.notitie ? 'open' : ''}>
+        <summary>Rusthartslag en notitie <span class="muted">(mag leeg)</span></summary>
+        <label>Rusthartslag <input type="number" inputmode="numeric" min="25" max="150" name="rusthartslag" value="${c.rusthartslag ?? ''}" /></label>
+        <label>Notitie <input type="text" maxlength="300" name="notitie" value="${ctx.esc(c.notitie || '')}" /></label>
+      </details>
+      <button type="button" class="btn primary block" data-c="opslaan">Klaar</button>
+    </section>`
+}
+
+function ochtendUitConcept(el) {
+  const c = concept
+  const hs = Number(el.querySelector('[name=rusthartslag]')?.value)
+  const s48 = check48Sessie()
+  return {
+    tijd: tijdNu(),
+    pijn: Object.fromEntries(plekken().map((p) => [p, Number.isInteger(c.pijn[p]) ? c.pijn[p] : null])), // null = niet ingevuld, nooit 0
+    stijfheid_hiel: heeftHiel() ? c.stijfheid : null,
+    werkdag: c.werkdag,
+    rusthartslag: Number.isInteger(hs) && hs >= 25 && hs <= 150 ? hs : null,
+    notitie: el.querySelector('[name=notitie]')?.value.trim() || null,
+    check48: s48 && Number.isInteger(c.check48) ? { sessie_id: s48.coachId, knie: c.check48 } : null,
+  }
+}
+
+function bewaarOchtend(ochtend) {
+  const datum = dag()
+  bewaarCheckin({ datum, ochtend }, { profiel: ctx.appProfiel() })
+  const v = herbereken(datum)
+  if (actief()) verstuur('checkin', { datum, ochtend, verkeerslicht: v }).catch(() => {})
+  concept = null
+}
+
+// ---------- Vandaag (bovenaan de agenda) ----------
+
+function lichtHtml(c) {
+  const v = c?.verkeerslicht
+  const runs = vandaagsRuns()
+  if (!v?.kleur) return c?.ochtend ? '<p class="coach-klaar muted">✓ Check-in gedaan · <button type="button" class="linkbtn" data-c="aanpassen">aanpassen</button></p>' : ''
+  return `
+    <div class="coach-licht ${v.kleur}" role="status">
+      <strong>${ctx.esc(K.VERKEERSLICHT_TEKST[v.kleur])}</strong>
+      ${v.reden?.length ? `<small>${v.reden.map(ctx.esc).join(' · ')}</small>` : ''}
+      ${v.kleur === 'rood' && runs.length ? '<button type="button" class="btn block" data-c="wissel">🚴 Wissel vandaag naar fietsen</button>' : ''}
+      ${c?.ochtend ? '<button type="button" class="linkbtn" data-c="aanpassen">Check-in aanpassen</button>' : ''}
+    </div>`
+}
+
+const vandaagsRuns = () => ctx.getState().sessions.filter((s) => s.date === dag() && s.typeId === 'hardlopen' && !s.done && !s.runLog)
+
+function berichtenHtml() {
+  const gelezen = new Set(lees(LS.gelezen, []) || [])
+  const nieuw = (lees(LS.berichten, {})?.berichten || []).filter((b) => !gelezen.has(b.id)).slice(0, 3)
+  return nieuw
+    .map(
+      (b) => `
+    <section class="card coach-bericht">
+      <div class="coach-kop"><h3><span class="coach-badge">Nieuw</span> ${ctx.esc(b.titel || 'Bericht van de coach')}</h3>${b.datum ? `<span class="muted">${ctx.esc(korteDatum(b.datum))}</span>` : ''}</div>
+      ${b.tekst ? `<p class="coach-tekst">${ctx.esc(String(b.tekst).slice(0, 2000))}</p>` : ''}
+      <button type="button" class="btn" data-c="gelezen" data-id="${ctx.esc(b.id)}">Gelezen</button>
+    </section>`,
+    )
+    .join('')
+}
+
+let vandaagEl = null
+
+/** Coachblok bovenaan de agenda (alleen in de huidige week, alleen met de koppeling aan). */
+export function mountVandaag(el, c) {
+  ctx = c
+  laadCss()
+  vandaagEl = el
+  const ci = checkinVan(dag())
+  const tonenCheckin = ctx.checkinAan() && tijdNu() >= '04:00' && (!ci?.ochtend || concept?.bewerken)
+  if (tonenCheckin && !concept) concept = nieuwConcept()
+  el.innerHTML = B.kaartHtml(ctx) + berichtenHtml() + (tonenCheckin ? checkinHtml() : lichtHtml(ci))
+  B.koppelKaart(el, ctx)
+  el.onclick = (e) => klikVandaag(e, el)
+  ctx.naTekenen?.()
+}
+
+function tekenOpnieuw() {
+  if (vandaagEl?.isConnected) mountVandaag(vandaagEl, ctx)
+  if (meerEl?.isConnected) mountMeer(meerEl, ctx)
+}
+
+function klikVandaag(e, el) {
+  const b = e.target.closest('[data-c]')
+  if (!b || !el.contains(b)) return
+  const { c: wat, w } = b.dataset
+  if (wat.startsWith('pijn:') || wat === 'check48') {
+    const n = Number(w)
+    if (wat === 'check48') concept.check48 = concept.check48 === n ? null : n
+    else concept.pijn[wat.slice(5)] = concept.pijn[wat.slice(5)] === n ? null : n
+    const nu = wat === 'check48' ? concept.check48 : concept.pijn[wat.slice(5)]
+    b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.w) === nu))
+    return
+  }
+  if (wat === 'stijfheid' || wat === 'werkdag') {
+    concept[wat] = concept[wat] === w ? null : w
+    b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.w === concept[wat]))
+    return
+  }
+  if (wat === 'opslaan') {
+    bewaarOchtend(ochtendUitConcept(el))
+    ctx.showToast('Check-in bewaard ✓')
+    return mountVandaag(el, ctx)
+  }
+  if (wat === 'zelfde') {
+    const g = checkinVan(K.plusDagen(dag(), -1))?.ochtend || {}
+    bewaarOchtend({
+      tijd: tijdNu(),
+      pijn: Object.fromEntries(plekken().map((p) => [p, Number.isInteger(g.pijn?.[p]) ? g.pijn[p] : null])),
+      stijfheid_hiel: heeftHiel() ? (g.stijfheid_hiel ?? null) : null,
+      werkdag: g.werkdag ?? null,
+      rusthartslag: null,
+      notitie: null,
+      check48: null,
+    })
+    ctx.showToast('Check-in bewaard: zelfde als gisteren ✓')
+    return mountVandaag(el, ctx)
+  }
+  if (wat === 'aanpassen') {
+    concept = { ...nieuwConcept(), bewerken: true }
+    return mountVandaag(el, ctx)
+  }
+  if (wat === 'wissel') return wisselNaarFietsen()
+  if (wat === 'gelezen') return markeerGelezen(b.dataset.id)
+}
+
+/** Rood: de geplande run(s) van vandaag worden fietsen, gemarkeerd als aangepast (met Ongedaan maken). */
+export function wisselNaarFietsen() {
+  const st = ctx.getState()
+  const runs = vandaagsRuns()
+  if (!runs.length) return
+  const voor = runs.map((s) => JSON.parse(JSON.stringify(s)))
+  ctx.zorgVoorType({ id: 'fietsen', name: 'Fietsen', emoji: '🚴' })
+  for (const s of runs) {
+    s.typeId = 'fietsen'
+    s.title = 'Fietsen, vlak en binnen de pijngrens'
+    delete s.run
+    s.coachStatus = { status: 'aangepast', reden: 'pijn', reden_tekst: 'Verkeerslicht rood: gewisseld naar fietsen' }
+  }
+  ctx.save()
+  ctx.render()
+  ctx.showToast('Vandaag fietsen in plaats van hardlopen 🚴', () => {
+    for (const oud of voor) {
+      const i = st.sessions.findIndex((s) => s.id === oud.id)
+      if (i !== -1) st.sessions[i] = oud
+    }
+    ctx.save()
+    ctx.render()
+  })
+}
+
+function markeerGelezen(id) {
+  const gelezen = lees(LS.gelezen, []) || []
+  if (!gelezen.includes(id)) gelezen.push(id)
+  schrijf(LS.gelezen, gelezen.slice(-200))
+  if (actief() && MAG_ID.test(id)) verstuur('status', { datum: dag(), berichten_gelezen: [id] }).catch(() => {})
+  tekenOpnieuw()
+}
+
+// ---------- Status van een coachtraining ----------
+
+/** "Niet gedaan of anders?" bij een coachtraining. */
+export function openStatus(s, c) {
+  ctx = c
+  laadCss()
+  const keuze = { status: s.coachStatus?.status || 'overgeslagen', reden: s.coachStatus?.reden || null }
+  ctx.openSheet(
+    `
+    <form method="dialog" class="coach-status">
+      <h2>📋 ${ctx.esc(s.title || 'Training')}</h2>
+      <p class="muted">Laat de coach weten wat er van deze training kwam. Afvinken doe je gewoon zoals altijd.</p>
+      <div class="segmented">
+        <button type="button" data-s="overgeslagen" class="${keuze.status === 'overgeslagen' ? 'on' : ''}">Overgeslagen</button>
+        <button type="button" data-s="aangepast" class="${keuze.status === 'aangepast' ? 'on' : ''}">Anders gedaan</button>
+      </div>
+      <p><strong>Waarom?</strong></p>
+      <div class="coach-chips">${K.REDENEN.map((r) => `<button type="button" data-r="${r}" class="${keuze.reden === r ? 'on' : ''}">${REDEN_NAMEN[r]}</button>`).join('')}</div>
+      <label class="coach-notitie">Toelichting <span class="muted">(mag leeg)</span>
+        <input type="text" name="tekst" maxlength="300" value="${ctx.esc(s.coachStatus?.reden_tekst || '')}" />
+      </label>
+      <div class="actions">
+        ${s.coachStatus ? '<button type="button" class="btn" id="wis">Wissen</button>' : ''}
+        <button type="button" class="btn" id="cancel">Annuleren</button>
+        <button type="button" class="btn primary" id="opslaan">Opslaan</button>
+      </div>
+    </form>`,
+    () => {},
+  )
+  const sh = ctx.sheet
+  sh.querySelectorAll('[data-s]').forEach((b) => {
+    b.onclick = () => {
+      keuze.status = b.dataset.s
+      sh.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x === b))
+    }
+  })
+  sh.querySelectorAll('[data-r]').forEach((b) => {
+    b.onclick = () => {
+      keuze.reden = keuze.reden === b.dataset.r ? null : b.dataset.r
+      sh.querySelectorAll('[data-r]').forEach((x) => x.classList.toggle('on', x.dataset.r === keuze.reden))
+    }
+  })
+  sh.querySelector('#cancel').onclick = ctx.closeSheet
+  const klaar = () => {
+    ctx.save()
+    ctx.closeSheet()
+    ctx.render()
+  }
+  sh.querySelector('#wis')?.addEventListener('click', () => {
+    delete s.coachStatus
+    klaar()
+  })
+  sh.querySelector('#opslaan').onclick = () => {
+    s.coachStatus = { status: keuze.status, reden: keuze.reden, reden_tekst: sh.querySelector('[name=tekst]').value.trim() || null }
+    klaar()
+    ctx.showToast('Doorgegeven aan de coach ✓')
+  }
+}
+
+// ---------- Meer → Coach ----------
+
+let meerEl = null
+
+export function mountMeer(el, c) {
+  ctx = c
+  laadCss()
+  meerEl = el
+  const p = lees(LS.plan, {}) || {}
+  const l = lees(LS.laatst, {}) || {}
+  const n = wachtrij().length
+  const gelezen = new Set(lees(LS.gelezen, []) || [])
+  const ber = lees(LS.berichten, {})?.berichten || []
+  el.innerHTML = `
+    <section class="card coach-info">
+      <h2>Verbinding met de coach</h2>
+      <p>Laatst opgehaald: <strong>${l.tijd ? ctx.esc(tijdstip(l.tijd)) : 'nog niet'}</strong></p>
+      ${l.fout ? `<p class="coach-fout">${ctx.esc(l.fout)}</p>` : ''}
+      <p>Plan: <strong>${p.versie ? `${ctx.esc(p.naam || 'coachplan')}` : 'nog geen plan van de coach'}</strong>${p.versie ? ` <span class="muted">· van ${ctx.esc(Number.isFinite(Date.parse(p.versie)) ? tijdstip(Date.parse(p.versie)) : String(p.versie))}</span>` : ''}</p>
+      ${p.fout ? `<p class="coach-fout">Het plan kon niet gelezen worden: ${ctx.esc(p.fout)}. Het vorige plan blijft staan.</p>` : ''}
+      <p>Nog te versturen: <strong>${n}</strong>${n ? ' <span class="muted">(gaat vanzelf zodra het kan)</span>' : ''}</p>
+      <button type="button" class="btn primary block" data-c="nu">Nu ophalen</button>
+      ${p.wijzigingen?.length ? '<button type="button" class="btn block" data-c="wijzigingen">Laatste wijzigingen in je schema</button>' : ''}
+    </section>
+    <section class="card">
+      <h2>Berichten</h2>
+      ${
+        ber.length
+          ? `<ul class="coach-lijst">${ber
+              .slice(0, 30)
+              .map((b) => `<li>${gelezen.has(b.id) ? '' : '<span class="coach-badge">Nieuw</span> '}<strong>${ctx.esc(b.titel || 'Bericht')}</strong>${b.datum ? ` <span class="muted">· ${ctx.esc(korteDatum(b.datum))}</span>` : ''}${b.tekst ? `<br><span class="coach-tekst">${ctx.esc(String(b.tekst).slice(0, 2000))}</span>` : ''}${gelezen.has(b.id) ? '' : `<br><button type="button" class="linkbtn" data-c="gelezen" data-id="${ctx.esc(b.id)}">Gelezen</button>`}</li>`)
+              .join('')}</ul>`
+          : '<p class="muted">Nog geen berichten.</p>'
+      }
+    </section>
+    ${B.archiefHtml(ctx)}`
+  B.koppelArchief(el, ctx)
+  el.onclick = async (e) => {
+    const b = e.target.closest('[data-c]')
+    if (!b) return
+    if (b.dataset.c === 'gelezen') return markeerGelezen(b.dataset.id)
+    if (b.dataset.c === 'wijzigingen') return openWijzigingen()
+    if (b.dataset.c === 'nu') {
+      b.disabled = true
+      b.textContent = 'Bezig…'
+      nuProberen()
+      await ophalen()
+      tekenOpnieuw()
+      const f = (lees(LS.laatst, {}) || {}).fout
+      ctx.showToast(f ? `Ophalen lukte niet. ${f}` : 'Opgehaald ✓')
+    }
+  }
+}
