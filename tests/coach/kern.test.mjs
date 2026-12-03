@@ -118,6 +118,8 @@ test('samenvoegen: eerste plan zet sessies vanaf deze week erbij, als blok met b
   assert.equal(r.blok.bron, 'coach')
   const di = r.sessions.find((s) => s.coachId === 'di')
   assert.equal(di.bron, 'coach')
+  assert.equal(di.id, 'c_di', 'vaste id: geen dubbelen als een tweede apparaat hetzelfde plan ophaalt')
+  assert.equal(r.blok.id, 'coachplan_oscar')
   assert.equal(di.blockId, r.blok.id)
   assert.equal(di.typeId, 'hardlopen')
   assert.equal(di.note, '3 km')

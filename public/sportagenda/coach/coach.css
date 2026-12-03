@@ -1,0 +1,334 @@
+/* Coachkoppeling: alleen geladen als de koppeling aanstaat (coach/ui.js). Zelfde kleuren en vormen als Tarapp. */
+
+.coach-kop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.coach-kop h3 {
+  margin: 0;
+}
+
+.coach-badge {
+  display: inline-block;
+  background: var(--danger);
+  color: #fff;
+  border-radius: 99px;
+  padding: 1px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+.coach-tekst {
+  white-space: pre-line;
+  margin: 4px 0 8px;
+}
+
+/* Check-in */
+.coach-vraag {
+  margin: 0 0 10px;
+  border: 0;
+  padding: 0;
+}
+.coach-vraag > span,
+.coach-vraag > legend {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 4px;
+}
+.coach-schaal {
+  display: grid;
+  grid-template-columns: repeat(11, 1fr);
+  gap: 3px;
+}
+.coach-schaal button {
+  height: 34px;
+  min-width: 0;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  font-weight: 700;
+  color: #fff;
+  padding: 0;
+}
+.coach-schaal .low {
+  background: #16a34a;
+}
+.coach-schaal .mid {
+  background: #f59e0b;
+}
+.coach-schaal .high {
+  background: #dc2626;
+}
+.coach-schaal button:not(.on) {
+  opacity: 0.55;
+}
+.coach-schaal button.on {
+  opacity: 1;
+  border-color: var(--text);
+}
+
+.coach-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.coach-chips button {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+.coach-chips button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.coach-meer {
+  margin: 4px 0 10px;
+}
+.coach-meer summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.coach-meer label,
+.coach-notitie {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.9rem;
+}
+.coach-meer input,
+.coach-notitie input,
+.bf-vrij input {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.coach-pijn .shin-grid.rpe .shin-btn {
+  background: var(--bg);
+  color: var(--text);
+  border-color: var(--line);
+}
+.coach-pijn .shin-grid.rpe .shin-btn.on {
+  background: var(--accent);
+  border-color: var(--text);
+}
+.coach-pijn fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 10px;
+}
+
+/* Verkeerslicht */
+.coach-licht {
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  display: grid;
+  gap: 6px;
+}
+.coach-licht small {
+  display: block;
+  opacity: 0.85;
+}
+.coach-licht.groen {
+  background: var(--done-soft);
+  border: 1px solid var(--done);
+}
+.coach-licht.geel {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+.coach-licht.rood {
+  background: color-mix(in srgb, var(--danger) 14%, var(--card));
+  border: 1px solid var(--danger);
+}
+.coach-licht .linkbtn {
+  justify-self: start;
+}
+.coach-klaar {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+}
+
+.coach-fout {
+  color: var(--danger);
+}
+
+.coach-lijst {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.coach-lijst li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.coach-lijst li:last-child {
+  border-bottom: 0;
+}
+
+/* Briefing */
+.coach-briefing-kaart {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  color: var(--text);
+  font: inherit;
+  border-left: 4px solid var(--block);
+}
+.bf-kop {
+  font-weight: 600;
+}
+.bf-sectie {
+  margin: 12px 0;
+}
+.bf-sectie h3 {
+  font-size: 1rem;
+  margin: 0 0 6px;
+}
+.bf-sectie h4 {
+  font-size: 0.88rem;
+  margin: 10px 0 4px;
+}
+.bf-sectie ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.bf-tabel-wrap {
+  overflow-x: auto;
+}
+.bf-tabel {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+.bf-tabel th,
+.bf-tabel td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.bf-tabel small {
+  display: block;
+}
+
+.bf-balk {
+  display: grid;
+  grid-template-columns: 6.5em 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  margin: 3px 0;
+}
+.bf-balk-baan {
+  position: relative;
+  height: 10px;
+  background: var(--line);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.bf-balk-vul {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 99px;
+}
+.bf-balk-vul.goed {
+  background: var(--done);
+}
+.bf-balk-vul.onder {
+  background: #f59e0b;
+}
+.bf-balk-vul.boven {
+  background: var(--danger);
+}
+.bf-balk-doel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+}
+.bf-balk-getal {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bf-status {
+  border-radius: 99px;
+  padding: 1px 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.bf-status.ok {
+  background: var(--done-soft);
+  color: var(--done);
+}
+.bf-status.laag {
+  background: #fef3c7;
+  color: #b45309;
+}
+.bf-status.boven {
+  background: color-mix(in srgb, var(--danger) 15%, var(--card));
+  color: var(--danger);
+}
+.bf-status.onbekend {
+  background: var(--line);
+  color: var(--muted);
+}
+.bf-bron {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+.bf-bron.gemeten {
+  color: var(--done);
+}
+.bf-bron.geschat {
+  color: var(--muted);
+}
+
+.bf-vraag {
+  margin-bottom: 12px;
+}
+.bf-vraag p {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.bf-klaar {
+  color: var(--done);
+}
+.bf-vrij {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.bf-vrij input {
+  margin-top: 0;
+}
+
+/* Pijn na de training: elf knopjes op één rij, zodat drie plekken op één scherm passen. */
+.coach-pijn .shin-grid:not(.rpe) {
+  grid-template-columns: repeat(11, 1fr);
+  gap: 3px;
+}
+.coach-pijn .shin-grid .shin-btn {
+  height: 40px;
+  min-width: 0;
+  padding: 0;
+  font-size: 0.95rem;
+}
+.coach-pijn .shin-grid.rpe {
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+}

@@ -80,3 +80,37 @@ test('Meer → Profiel: wisselen en zelf zones instellen', () => {
   assert.equal(JSON.parse(t.ls()['sportagenda.v1']).settings.profiel, 'oscar')
   t.sluit()
 })
+
+test('Oscar met de coachkoppeling uit: coach/ui.js wordt niet geladen; de pijnvraag met drie plekken wel (zonder netwerk)', () => {
+  const st = JSON.stringify({
+    version: 1,
+    types: [{ id: 'hardlopen', name: 'Hardlopen', emoji: '🏃' }],
+    templates: [],
+    sessions: [{ id: 'r1', typeId: 'hardlopen', title: '', date: '2026-12-03', time: '', duration: 30, templateId: '', note: '', done: false }],
+    series: [],
+    plans: [],
+    blocks: [],
+    body: { weights: {}, period: [] },
+    settings: { welcomed: true, seenVersion: 999, medAdded: true, profiel: 'oscar' },
+  })
+  const t = laadTarapp({ ls: { 'sportagenda.v1': st, 'coach.aan': '0' } })
+  assert.equal(t.run('coachAan()'), false)
+  assert.ok(!t.imports().some((p) => p.includes('coach/')), 'niets van de coach geladen')
+  assert.ok(!t.view().includes('coach-vandaag'))
+  t.run(`openShinSheet(state.sessions[0])`)
+  assert.deepEqual(
+    t.imports().filter((p) => p.includes('coach/')),
+    ['./coach/pijn.js'],
+  )
+  t.sluit()
+})
+
+test('Oscar met de koppeling aan (standaard voor zijn profiel): coach/ui.js laadt en het coachvak staat in deze week', () => {
+  const st = JSON.stringify({ version: 1, types: [], templates: [], sessions: [], series: [], plans: [], blocks: [], body: { weights: {}, period: [] }, settings: { welcomed: true, seenVersion: 999, medAdded: true, profiel: 'oscar' } })
+  const t = laadTarapp({ ls: { 'sportagenda.v1': st } })
+  assert.ok(t.imports().includes('./coach/ui.js'))
+  assert.ok(t.view().includes('id="coach-vandaag"'))
+  t.run(`actions['next-week']()`)
+  assert.ok(!t.view().includes('id="coach-vandaag"'), 'alleen in de huidige week')
+  t.sluit()
+})

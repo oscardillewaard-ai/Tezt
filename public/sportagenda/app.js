@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '48' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '49' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -465,6 +465,8 @@ function render() {
   view.innerHTML = renderers[ui.tab]()
   if (ui.tab === 'voeding') mountVoeding()
   if (ui.tab === 'meer' && ui.morePage === 'account') mountAccount()
+  if (ui.tab === 'meer' && ui.morePage === 'coach') mountCoach('mountMeer', 'coach-root')
+  if (ui.tab === 'week') mountCoach('mountVandaag', 'coach-vandaag')
   if (anchor) restoreScrollAnchor(anchor)
   watchMoreWeeks(scrolling)
   fitAgenda()
@@ -596,6 +598,13 @@ function afterTick(s, big = false) {
 
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 const CHANGELOG = [
+  {
+    v: 49,
+    items: [
+      '🙋 Profielen: kies of Tarapp van Tara of van Oscar is (Meer → Profiel). Welkom, complimentjes, pijnplekken en hartslagzones volgen het profiel; voor Tara blijft alles zoals het was',
+      '📋 Coachkoppeling (Meer → Coach): het schema van je coach komt vanzelf in je agenda, met een ochtend-check-in, een verkeerslicht voor knie en hiel, berichten en de dagelijkse briefing. Je antwoorden gaan met één tik terug. Uit = er gaat niets weg',
+    ],
+  },
   { v: 48, items: ['🍲 Voeding: sla een eetmoment op als recept (knop onder elk eetmoment), en voeg het later met één tik weer toe'] },
   { v: 47, items: ['📷 Barcodescanner getest op 186 echte foto\'s en verbeterd: leest nu ook iets wazige barcodes, en een code telt pas als hij twee keer gelezen is (geen verkeerde producten meer)', '🏷️ Etiket scannen kent nu ook Engelse en Scandinavische etiketten en kcal als "1957/466"'] },
   { v: 46, items: ['✏️ Voeding: kloppen de waarden van een product niet? Tik erop en kies "Zelf aanpassen". Jouw versie vervangt de foute overal, ook in wat je al had ingevuld', '📷 Barcodes scannen veel beter: ook gebogen barcodes op deksels en kleine streepjes, met scherper camerabeeld'] },
@@ -923,7 +932,7 @@ function renderWeek() {
       </div>
       <button class="iconbtn" data-action="next-week" aria-label="Volgende week">›</button>
     </div>
-    <div class="compliment">💛 ${esc(dailyCompliment())}</div>
+    <div class="compliment">💛 ${esc(dailyCompliment())}</div>${isCurrent && coachAan() ? '<div id="coach-vandaag"></div>' : ''}
     ${(() => {
       const bw = blockWeekAt(ws)
       return bw ? `<div class="block-week">📋 ${esc(blockWeekText(bw.week))}</div>` : ''
@@ -1039,7 +1048,7 @@ function renderWeekScroll() {
   title.textContent = 'Tarapp'
   const base = startOfWeek(new Date())
   let html = `
-    <div class="compliment">💛 ${esc(dailyCompliment())}</div>
+    <div class="compliment">💛 ${esc(dailyCompliment())}</div>${coachAan() ? '<div id="coach-vandaag"></div>' : ''}
     <button class="btn block load-earlier" data-action="weeks-earlier">↑ Eerdere weken</button>`
   for (let w = ui.scrollFrom; w <= ui.scrollTo; w++) {
     const ws = addDays(base, 7 * w)
@@ -1787,6 +1796,7 @@ const MORE_PAGES = {
   overzicht: { title: 'Overzicht', render: () => renderOverview() },
   account: { title: 'Account', render: () => '<div id="account-root"><p class="muted">Laden…</p></div>' },
   profiel: { title: 'Profiel', render: () => renderProfielCard() },
+  coach: { title: 'Coach', render: () => renderCoachPagina() },
 }
 
 // ---------- Voeding (eigen module in voeding/, pas geladen als je hem opent) ----------
@@ -1912,6 +1922,83 @@ function mountAccount() {
 
 if (accountIngelogd()) import('./account/account.js').then((m) => m.start(accountCtx())).catch(() => {})
 
+// ---------- Coachkoppeling (eigen module in coach/, alleen geladen als hij aanstaat) ----------
+// Uit = coach/ wordt niet geladen en er gaat niets weg; wat lokaal staat (coach.*) blijft bewaard.
+// Uitzondering: de pijnvraag met meer plekken (coach/pijn.js, geen netwerk) voor een profiel met meer pijnplekken.
+let coachMod = null
+const laadCoach = () => import('./coach/ui.js').then((m) => (coachMod = m))
+function coachCtx() {
+  return {
+    esc,
+    sheet,
+    openSheet,
+    closeSheet,
+    showToast,
+    save,
+    render,
+    getState: () => state,
+    appProfiel,
+    painSpots,
+    coachAan,
+    checkinAan,
+    naTekenen: () => fitAgenda(),
+    // Activiteit uit het plan zorgen dat hij bestaat (standaardlijst eerst, anders die van de coach).
+    zorgVoorType: (t) => {
+      const x = state.types.find((y) => y.id === t.id)
+      if (x) delete x.hidden
+      else state.types.push([...defaultState().types, ...PLAN_TYPES].find((y) => y.id === t.id) || { id: t.id, name: t.name, emoji: t.emoji })
+    },
+  }
+}
+function startCoach() {
+  if (!coachAan() || !accountIngelogd()) return
+  laadCoach()
+    .then((m) => m.start(coachCtx()))
+    .catch(() => {})
+}
+// Coachblok in de agenda of op Meer → Coach. Is de module er al, dan meteen (geen flits).
+function mountCoach(fn, id) {
+  const el = document.getElementById(id)
+  if (!el) return
+  const doe = (m) => el.isConnected && m[fn](el, coachCtx())
+  if (coachMod) return doe(coachMod)
+  laadCoach()
+    .then(doe)
+    .catch(() => {
+      if (id === 'coach-root') el.innerHTML = '<p class="muted">De coachkoppeling kan nu niet laden. De rest van Tarapp werkt gewoon.</p>'
+    })
+}
+function openCoachPijn(s) {
+  import('./coach/pijn.js')
+    .then((m) =>
+      m.openNaTraining(s, {
+        ...coachCtx(),
+        naTraining: (sessie, deel) => laadCoach().then((c) => c.naTraining(sessie, deel)),
+      }),
+    )
+    .catch(() => showToast('Dit kan nu niet laden. Probeer het zo nog eens.'))
+}
+function renderCoachPagina() {
+  const aan = coachAan()
+  return `
+    <section class="card">
+      <label class="pref-row">
+        <span class="pref-label">Coachkoppeling<small>Het schema van je coach in je agenda; check-ins en status gaan terug</small></span>
+        <input type="checkbox" class="switch" data-coach-vlag="coach.aan" ${aan ? 'checked' : ''} aria-label="Coachkoppeling" />
+      </label>
+      ${
+        aan
+          ? `<label class="pref-row">
+        <span class="pref-label">Ochtend-check-in<small>Kaart bovenaan vandaag, vanaf 04:00</small></span>
+        <input type="checkbox" class="switch" data-coach-vlag="coach.checkin" ${checkinAan() ? 'checked' : ''} aria-label="Ochtend-check-in" />
+      </label>`
+          : '<p class="muted">Uit: Tarapp haalt niets op en stuurt niets. Wat al op dit apparaat staat, blijft bewaard.</p>'
+      }
+    </section>
+    ${aan ? '<div id="coach-root"><p class="muted">Laden…</p></div>' : ''}`
+}
+if (accountIngelogd()) startCoach()
+
 function renderMore() {
   if (ui.morePage === 'overzicht' && !voedingTonen()) ui.morePage = null
   const page = MORE_PAGES[ui.morePage]
@@ -1945,6 +2032,7 @@ function renderMore() {
     <h3 class="pref-head">Trainen</h3>
     <div class="pref-list card">
       ${PROF ? row({ page: 'profiel', icon: 'smiley', color: '#db2777', label: 'Profiel', sub: 'Wie gebruikt Tarapp · hartslagzones', value: appProfiel() ? profielNaam() : '' }) : ''}
+      ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Schema, check-in en briefing van je coach', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}
@@ -2805,6 +2893,7 @@ function openWorkoutSheet(s) {
       <p></p>
       <button type="button" class="btn primary block" id="start">${startLabel}</button>
       ${planRemoveButton(s)}
+      ${s.bron === 'coach' && coachAan() ? `${s.coachInfo?.details ? `<p class="detail-what coach-details">${esc(s.coachInfo.details)}</p>` : ''}<button type="button" class="btn block" id="coach-status">📋 ${s.coachStatus ? 'Status voor de coach aanpassen' : 'Niet gedaan of anders? Laat het de coach weten'}</button>` : ''}
       <div class="actions">
         <button type="button" class="btn" id="edit">Bewerken</button>
         <button type="button" class="btn" id="cancel">Sluiten</button>
@@ -2900,6 +2989,7 @@ function openSessionDetail(s) {
     openSessionDetail(s)
   })
   sheet.querySelector('#pain')?.addEventListener('click', () => openShinSheet(s))
+  sheet.querySelector('#coach-status')?.addEventListener('click', () => laadCoach().then((m) => m.openStatus(s, coachCtx())))
   sheet.querySelector('#edit').onclick = () => {
     closeSheet()
     openSessionSheet(s)
@@ -3023,6 +3113,8 @@ function openMeditation(s) {
 }
 
 function openShinSheet(s) {
+  // Meer plekken (Oscar) of de coachkoppeling aan: de uitgebreide vraag uit coach/pijn.js. Tara: precies zoals altijd.
+  if (painSpots(s).length > 1 || coachAan()) return openCoachPijn(s)
   const buttons = Array.from(
     { length: 11 },
     (_, i) => `<button type="button" class="shin-btn ${shinClass(i)} ${s.shin === i ? 'on' : ''}" data-shin="${i}">${i}</button>`,
@@ -5253,6 +5345,7 @@ const actions = {
     if (el.dataset.profiel === appProfiel()) return
     zetProfiel(el.dataset.profiel)
     render()
+    if (coachAan()) startCoach()
     window.scrollTo(0, 0)
     showToast(eerste ? profielCfg().welkom || 'Hoi Tara! 💛' : `Profiel: ${profielNaam()}`)
   },
@@ -5323,6 +5416,22 @@ view.addEventListener('submit', (e) => {
   if (!name) return
   state.types.push({ id: uid(), name, emoji: fd.get('emoji').trim() || '⭐' })
   save()
+  render()
+})
+
+view.addEventListener('change', (e) => {
+  const k = e.target.dataset.coachVlag
+  if (k !== 'coach.aan' && k !== 'coach.checkin') return
+  try {
+    localStorage.setItem(k, e.target.checked ? '1' : '0')
+  } catch {
+    // Opslag geblokkeerd: dan blijft het zoals het was.
+  }
+  if (k === 'coach.aan') {
+    if (e.target.checked) startCoach()
+    else coachMod?.stop()
+    showToast(e.target.checked ? 'Coachkoppeling staat aan 📋' : 'Coachkoppeling staat uit. Je gegevens blijven bewaard.')
+  }
   render()
 })
 

@@ -294,12 +294,16 @@ export function regelsTekst(regels) {
  * - niet meer in het plan: weg, alleen als hij vandaag of later is, niet afgevinkt en niet zelf aangepast;
  * - eigen trainingen van de gebruiker (zonder bron 'coach') worden nooit aangeraakt.
  * Geeft nieuwe lijsten terug (de invoer blijft ongewijzigd) en een telling voor de melding.
+ * Id's zijn vast (c_<coachId>, coachplan_<profiel>), zodat twee apparaten van dezelfde persoon hetzelfde maken.
  */
-export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, uid, profiel = plan.profiel } = {}) {
+export const coachSessieId = (coachId) => `c_${coachId}`
+export const coachBlokId = (profiel) => `coachplan_${profiel || 'eigen'}`
+
+export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, profiel = plan.profiel } = {}) {
   const vanaf = maandag(vandaag)
   const oudBlok = blocks.find((b) => b.bron === 'coach' && (!profiel || !b.profiel || b.profiel === profiel))
   const blok = {
-    ...(oudBlok || { id: uid(), templateIds: [] }),
+    ...(oudBlok || { id: coachBlokId(profiel), templateIds: [] }),
     bron: 'coach',
     profiel: profiel || null,
     naam: plan.naam,
@@ -340,7 +344,8 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, u
     const s = bestaand.get(n.coachId)
     if (!s) {
       if (n.datum < vanaf) continue
-      uit.push({ id: uid(), ...velden, templateId: '', done: false, blockId: blok.id, blockWeek: n.week, bron: 'coach', coachId: n.coachId, coachBasis: basisVan(velden), coachInfo: info })
+      // Vaste id (uit coachId): haalt een tweede apparaat hetzelfde plan op, dan geeft de account-sync geen dubbele trainingen.
+      uit.push({ id: coachSessieId(n.coachId), ...velden, templateId: '', done: false, blockId: blok.id, blockWeek: n.week, bron: 'coach', coachId: n.coachId, coachBasis: basisVan(velden), coachInfo: info })
       telling.nieuw++
       wijzigingen.push({ soort: 'nieuw', titel: velden.title, datum: velden.date })
       continue
