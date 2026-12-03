@@ -20,6 +20,8 @@
 //   /coach/config, /coach/plan, /coach/berichten, /coach/briefing, /coach/checkin, /coach/status,
 //   /coach/antwoord: de coachkoppeling met healthbridge-data (zie coach.js); de cron-trigger werkt
 //                    daarvan de schrijfwachtrij af
+//   /push/sleutel, /push/abonneer, /push/opzeggen, /push/klaar, /push/test: pushmeldingen (zie push.js); de
+//                    cron-trigger stuurt ze als ze aan de beurt zijn
 //
 // Tokens staan alleen als SHA-256-hash in KV. Een dagboek ("book") is van één
 // persoon op één of meer van zijn/haar apparaten. Het lees-token geeft alleen
@@ -27,6 +29,7 @@
 
 import { accountRoute } from './account.js'
 import { coachActief, coachCron, coachRoute } from './coach.js'
+import { pushCron, pushRoute } from './push.js'
 import { OFF_FIELDS, BOOK_RE, TOKEN_RE, PERSONEN, bouwExport, datumsTussen, maandVan, parseOff, normaliseerBarcode, schoonRegel, voegSamen } from '../../public/sportagenda/voeding/kern.js'
 
 const ALLOWED_ORIGINS = ['https://oscardillewaard-ai.github.io', 'http://localhost:5173', 'http://localhost:4173']
@@ -317,6 +320,7 @@ export default {
     try {
       if (path.startsWith('/account/')) return await accountRoute(path, request, env, kv, headers)
       if (path.startsWith('/coach/')) return await coachRoute(path, request, env, kv, headers, ctx)
+      if (path.startsWith('/push/')) return await pushRoute(path, request, env, kv, headers)
       if (path === '/voeding/register' && request.method === 'POST') return await register(kv, request, headers)
       if (path === '/voeding/export' && request.method === 'GET') return await exportDays(kv, request, headers, url)
       if (path === '/voeding/off-zoek' && request.method === 'GET') return await offSearch(kv, request, headers, url, env)
@@ -334,9 +338,11 @@ export default {
     return json({ error: 'not found' }, 404, headers)
   },
 
-  // Cron-trigger (wrangler.toml): schrijfwachtrij van de coach afwerken als GitHub eerder niet wilde.
+  // Cron-trigger (wrangler.toml): schrijfwachtrij van de coach afwerken als GitHub eerder niet wilde,
+  // en pushmeldingen sturen die aan de beurt zijn.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(coachCron(env, findKv(env)).catch(() => {}))
+    ctx.waitUntil(pushCron(env, findKv(env)).catch(() => {}))
   },
 }
 

@@ -8,7 +8,7 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [vars]
-APP_VERSION = "49"
+APP_VERSION = "50"
 # Contact in de User-Agent voor Open Food Facts (zij vragen erom). Bewust de publieke
 # repo-pagina en geen persoonlijk e-mailadres.
 OFF_CONTACT = "https://github.com/oscardillewaard-ai/Tezt"
@@ -18,7 +18,8 @@ OFF_CONTACT = "https://github.com/oscardillewaard-ai/Tezt"
 HB_REPO = "oscardillewaard-ai/healthbridge-data"
 HB_BRANCH = "main"
 
-# Elke 15 minuten de schrijfwachtrij van de coach afwerken (als GitHub eerder niet wilde).
+# Elke 15 minuten de schrijfwachtrij van de coach afwerken (als GitHub eerder niet wilde)
+# en pushmeldingen sturen die aan de beurt zijn (push.js).
 [triggers]
 crons = ["*/15 * * * *"]
 

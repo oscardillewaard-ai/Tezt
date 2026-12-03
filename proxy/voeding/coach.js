@@ -17,6 +17,7 @@
 // opnieuw bij het volgende verzoek en via de cron-trigger als GitHub even niet wil).
 
 import { ingelogdeGebruiker } from './account.js'
+import { markeerKlaar } from './push.js'
 import {
   PROFIELEN,
   DATUM_RE,
@@ -288,6 +289,9 @@ export async function coachRoute(path, request, env, kv, headers, ctx, { fetchFn
     if (await kv.get(idSleutel)) return json({ ok: true, id: v.waarde.id, dubbel: true }, 200, headers)
     await kv.put(`${qPrefix(profiel)}${String(nu).padStart(13, '0')}-${v.waarde.id}`, JSON.stringify({ soort: m[1], waarde: v.waarde, pogingen: 0 }))
     await kv.put(idSleutel, '1', { expirationTtl: ID_TTL })
+    // Pushmeldingen: check-in of werkdag ingevuld = geen herinnering meer vandaag (op al je apparaten).
+    if (m[1] === 'checkin' && v.waarde.ochtend?.tijd) await markeerKlaar(kv, wie.email, v.waarde.datum, 'checkin')
+    if (m[1] === 'checkin' && v.waarde.ochtend?.werkdag) await markeerKlaar(kv, wie.email, v.waarde.datum, 'werkdag')
     naAfloop(verwerkWachtrij(env, kv, profiel, opties))
     return json({ ok: true, id: v.waarde.id }, 200, headers)
   }

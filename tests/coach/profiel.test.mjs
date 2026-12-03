@@ -105,12 +105,30 @@ test('Oscar met de coachkoppeling uit: coach/ui.js wordt niet geladen; de pijnvr
   t.sluit()
 })
 
-test('Oscar met de koppeling aan (standaard voor zijn profiel): coach/ui.js laadt en het coachvak staat in deze week', () => {
+test('Oscar met de koppeling aan (standaard voor zijn profiel): coach/ui.js laadt en de tab Coach is er', () => {
   const st = JSON.stringify({ version: 1, types: [], templates: [], sessions: [], series: [], plans: [], blocks: [], body: { weights: {}, period: [] }, settings: { welcomed: true, seenVersion: 999, medAdded: true, profiel: 'oscar' } })
   const t = laadTarapp({ ls: { 'sportagenda.v1': st } })
   assert.ok(t.imports().includes('./coach/ui.js'))
+  assert.ok(!t.view().includes('id="coach-vandaag"'), 'niet meer in de agenda')
+  assert.equal(t.w.document.querySelector('.tabbar [data-tab="coach"]').hidden, false)
+  t.run(`ui.tab = 'coach'; render()`)
   assert.ok(t.view().includes('id="coach-vandaag"'))
-  t.run(`actions['next-week']()`)
-  assert.ok(!t.view().includes('id="coach-vandaag"'), 'alleen in de huidige week')
+  t.sluit()
+})
+
+test('meldingen: rij onder Meer, pagina zonder push-ondersteuning legt het uit, tik op een melding opent de juiste plek', () => {
+  const st = JSON.stringify({ version: 1, types: [], templates: [], sessions: [], series: [], plans: [], blocks: [], body: { weights: {}, period: [] }, settings: { welcomed: true, seenVersion: 999, medAdded: true, profiel: 'oscar' } })
+  const t = laadTarapp({ ls: { 'sportagenda.v1': st } })
+  t.run(`ui.tab = 'meer'; render()`)
+  assert.match(t.view(), /data-page="meldingen"/)
+  t.run(`ui.morePage = 'meldingen'; render()`)
+  assert.match(t.view(), /kan geen meldingen ontvangen/, 'jsdom heeft geen PushManager')
+  t.run(`openDoel('coach')`)
+  assert.equal(t.run('ui.tab'), 'coach')
+  assert.match(t.view(), /Gewicht van vandaag invullen/)
+  t.run(`openDoel('gewicht')`)
+  assert.ok(t.sheet().open, 'gewicht: het dagvenster staat open')
+  assert.match(t.sheet().innerHTML, /Gewicht/)
+  assert.deepEqual(t.fouten, [])
   t.sluit()
 })

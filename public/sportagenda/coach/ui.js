@@ -251,7 +251,6 @@ function checkinHtml() {
         .map((p) => `<div class="coach-vraag"><span>${ctx.esc(groot(p))} <small class="muted">nu</small></span>${schaal(`pijn:${p}`, c.pijn[p])}</div>`)
         .join('')}
       ${heeftHiel() ? `<div class="coach-vraag"><span>Ochtendstijfheid hiel</span>${chips('stijfheid', STIJF, c.stijfheid)}</div>` : ''}
-      <div class="coach-vraag"><span>Werkdag vandaag</span>${chips('werkdag', WERK, c.werkdag)}</div>
       ${s48 ? `<div class="coach-vraag"><span>Knie 48 uur na ${ctx.esc(s48.title || 'de training')}?</span>${schaal('check48', c.check48)}</div>` : ''}
       <details class="coach-meer" ${c.rusthartslag || c.notitie ? 'open' : ''}>
         <summary>Rusthartslag en notitie <span class="muted">(mag leeg)</span></summary>
@@ -270,7 +269,6 @@ function ochtendUitConcept(el) {
     tijd: tijdNu(),
     pijn: Object.fromEntries(plekken().map((p) => [p, Number.isInteger(c.pijn[p]) ? c.pijn[p] : null])), // null = niet ingevuld, nooit 0
     stijfheid_hiel: heeftHiel() ? c.stijfheid : null,
-    werkdag: c.werkdag,
     rusthartslag: Number.isInteger(hs) && hs >= 25 && hs <= 150 ? hs : null,
     notitie: el.querySelector('[name=notitie]')?.value.trim() || null,
     check48: s48 && Number.isInteger(c.check48) ? { sessie_id: s48.coachId, knie: c.check48 } : null,
@@ -285,18 +283,18 @@ function bewaarOchtend(ochtend) {
   concept = null
 }
 
-// ---------- Vandaag (bovenaan de agenda) ----------
+// ---------- Vandaag (bovenaan de tab Coach) ----------
 
 function lichtHtml(c) {
   const v = c?.verkeerslicht
   const runs = vandaagsRuns()
-  if (!v?.kleur) return c?.ochtend ? '<p class="coach-klaar muted">✓ Check-in gedaan · <button type="button" class="linkbtn" data-c="aanpassen">aanpassen</button></p>' : ''
+  if (!v?.kleur) return c?.ochtend?.tijd ? '<p class="coach-klaar muted">✓ Check-in gedaan · <button type="button" class="linkbtn" data-c="aanpassen">aanpassen</button></p>' : ''
   return `
     <div class="coach-licht ${v.kleur}" role="status">
       <strong>${ctx.esc(K.VERKEERSLICHT_TEKST[v.kleur])}</strong>
       ${v.reden?.length ? `<small>${v.reden.map(ctx.esc).join(' · ')}</small>` : ''}
       ${v.kleur === 'rood' && runs.length ? '<button type="button" class="btn block" data-c="wissel">🚴 Wissel vandaag naar fietsen</button>' : ''}
-      ${c?.ochtend ? '<button type="button" class="linkbtn" data-c="aanpassen">Check-in aanpassen</button>' : ''}
+      ${c?.ochtend?.tijd ? '<button type="button" class="linkbtn" data-c="aanpassen">Check-in aanpassen</button>' : ''}
     </div>`
 }
 
@@ -319,23 +317,60 @@ function berichtenHtml() {
 
 let vandaagEl = null
 
-/** Coachblok bovenaan de agenda (alleen in de huidige week, alleen met de koppeling aan). */
+/** Stip op de Coach-tab: check-in nog open (na 04:00), of een nieuw bericht of een nieuwe briefing. */
+export function stip() {
+  if (!actief()) return false
+  const checkinOpen = ctx.checkinAan() && tijdNu() >= '04:00' && !checkinVan(dag())?.ochtend?.tijd
+  const gelezen = new Set(lees(LS.gelezen, []) || [])
+  const nieuwBericht = (lees(LS.berichten, {})?.berichten || []).some((b) => !gelezen.has(b.id))
+  return checkinOpen || werkdagOpen() || nieuwBericht || B.nieuweBriefing()
+}
+
+// ---------- Werkdag (na werk, vanaf 15:00) ----------
+// Hoe zwaar je werkdag was weet je pas na werk; daarom een eigen kaartje, niet in de ochtend-check-in.
+// Het gaat naar hetzelfde dagbestand (ochtend.werkdag), zodat de coach het op dezelfde plek leest.
+
+const WERKDAG_VANAF = '15:00'
+function werkdagOpen() {
+  if (!ctx?.checkinAan() || tijdNu() < WERKDAG_VANAF) return false
+  if (lees(LS.werkdagVrij) === dag()) return false
+  return !checkinVan(dag())?.ochtend?.werkdag
+}
+function werkdagHtml() {
+  return `
+    <section class="card coach-werkdag" aria-label="Werkdag">
+      <div class="coach-kop"><h3>🚛 Hoe was je werkdag?</h3><button type="button" class="linkbtn" data-c="werkdag-vrij">Vrij vandaag</button></div>
+      ${chips('werkdag', WERK, null)}
+    </section>`
+}
+function bewaarWerkdag(w) {
+  if (!WERK.some(([x]) => x === w)) return
+  const datum = dag()
+  bewaarCheckin({ datum, ochtend: { werkdag: w } }, { profiel: ctx.appProfiel() })
+  if (actief()) verstuur('checkin', { datum, ochtend: { werkdag: w } }).catch(() => {})
+  ctx.showToast('Werkdag doorgegeven ✓')
+  tekenOpnieuw()
+}
+
+/** Coachblok bovenaan de tab Coach (alleen met de koppeling aan). */
 export function mountVandaag(el, c) {
   ctx = c
   laadCss()
   vandaagEl = el
   const ci = checkinVan(dag())
-  const tonenCheckin = ctx.checkinAan() && tijdNu() >= '04:00' && (!ci?.ochtend || concept?.bewerken)
+  const tonenCheckin = ctx.checkinAan() && tijdNu() >= '04:00' && (!ci?.ochtend?.tijd || concept?.bewerken)
   if (tonenCheckin && !concept) concept = nieuwConcept()
-  el.innerHTML = B.kaartHtml(ctx) + berichtenHtml() + (tonenCheckin ? checkinHtml() : lichtHtml(ci))
+  el.innerHTML = (werkdagOpen() ? werkdagHtml() : '') + B.kaartHtml(ctx) + berichtenHtml() + (tonenCheckin ? checkinHtml() : lichtHtml(ci))
   B.koppelKaart(el, ctx)
   el.onclick = (e) => klikVandaag(e, el)
   ctx.naTekenen?.()
+  ctx.tabStip?.()
 }
 
 function tekenOpnieuw() {
   if (vandaagEl?.isConnected) mountVandaag(vandaagEl, ctx)
   if (meerEl?.isConnected) mountMeer(meerEl, ctx)
+  ctx?.tabStip?.()
 }
 
 function klikVandaag(e, el) {
@@ -350,7 +385,12 @@ function klikVandaag(e, el) {
     b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.w) === nu))
     return
   }
-  if (wat === 'stijfheid' || wat === 'werkdag') {
+  if (wat === 'werkdag') return bewaarWerkdag(w)
+  if (wat === 'werkdag-vrij') {
+    schrijf(LS.werkdagVrij, dag())
+    return tekenOpnieuw()
+  }
+  if (wat === 'stijfheid') {
     concept[wat] = concept[wat] === w ? null : w
     b.parentElement.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.w === concept[wat]))
     return
@@ -366,7 +406,6 @@ function klikVandaag(e, el) {
       tijd: tijdNu(),
       pijn: Object.fromEntries(plekken().map((p) => [p, Number.isInteger(g.pijn?.[p]) ? g.pijn[p] : null])),
       stijfheid_hiel: heeftHiel() ? (g.stijfheid_hiel ?? null) : null,
-      werkdag: g.werkdag ?? null,
       rusthartslag: null,
       notitie: null,
       check48: null,

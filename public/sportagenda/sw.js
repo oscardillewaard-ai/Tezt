@@ -1,6 +1,6 @@
 // Network-first: haal altijd de nieuwste versie op als er internet is, val
 // terug op de cache als je offline bent (bijv. in de gym zonder bereik).
-const CACHE = 'sportagenda-v49'
+const CACHE = 'sportagenda-v50'
 const SHELL = [
   './',
   'index.html',
@@ -14,6 +14,8 @@ const SHELL = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
+  'icons/badge-96.png',
+  'meldingen.js',
 ]
 
 // Voeding (en de scanner met zijn .wasm) wordt pas opgehaald als iemand Voeding
@@ -46,6 +48,43 @@ self.addEventListener('message', (event) => {
       .open(CACHE)
       .then((c) => Promise.all(lijst.map((u) => c.match(u).then((hit) => hit || c.add(new Request(u, { cache: 'reload' }))))))
       .catch(() => {}),
+  )
+})
+
+// Pushmelding van de Worker (proxy/voeding/push.js): { titel, tekst, doel, tag }.
+self.addEventListener('push', (event) => {
+  let d = {}
+  try {
+    d = event.data ? event.data.json() : {}
+  } catch {
+    d = { tekst: event.data ? event.data.text() : '' }
+  }
+  event.waitUntil(
+    self.registration.showNotification(d.titel || 'Tarapp', {
+      body: d.tekst || '',
+      icon: 'icons/icon-192.png',
+      badge: 'icons/badge-96.png',
+      tag: d.tag || 'tarapp',
+      renotify: true,
+      data: { doel: d.doel || '' },
+    }),
+  )
+})
+
+// Tik op een melding: Tarapp openen (of naar voren halen) op de juiste plek.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const doel = event.notification.data?.doel || ''
+  event.waitUntil(
+    (async () => {
+      const ramen = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const raam = ramen.find((c) => new URL(c.url).pathname.startsWith(new URL(self.registration.scope).pathname))
+      if (raam) {
+        raam.postMessage({ type: 'tarapp-doel', doel })
+        return raam.focus()
+      }
+      return self.clients.openWindow(new URL(doel ? `./?doel=${encodeURIComponent(doel)}` : './', self.registration.scope).href)
+    })(),
   )
 })
 

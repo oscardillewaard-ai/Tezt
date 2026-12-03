@@ -18,6 +18,7 @@ export const LS = {
   briefingEtag: 'coach.briefing.etag',
   briefingGezien: 'coach.briefing.gezien', // datum van de laatst geopende briefing
   antwoorden: 'coach.antwoorden', // { 'datum|vraag_id': { antwoord, tekst } }
+  werkdagVrij: 'coach.werkdag.vrij', // datum waarop je "Vrij vandaag" tikte (geen werkdagvraag meer)
 }
 
 export function lees(k, standaard = null) {

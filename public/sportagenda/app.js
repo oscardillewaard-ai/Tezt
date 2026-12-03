@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '49' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '50' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -187,7 +187,7 @@ const typeIcon = (t, cls = '') =>
 const ICON_EMOJI = {
   agenda: '📅', overzicht: '📊', schemas: '🏋️', meer: '⚙️', gym: '🏋️', slot: '🔒',
   hardlopen: '🏃', klimmen: '⛰️', vink: '✅', herhaal: '🔁', horloge: '⌚',
-  druppel: '🩸', weegschaal: '⚖️', voeding: '🍎',
+  druppel: '🩸', weegschaal: '⚖️', voeding: '🍎', coach: '📋',
 }
 const iconOrEmoji = (name, cls = '') =>
   emojiGekozen() && ICON_EMOJI[name] ? `<span class="emo-ico ${cls}">${ICON_EMOJI[name]}</span>` : svgIcon(name, cls)
@@ -458,15 +458,18 @@ function render() {
   topActions.innerHTML = ui.tab === 'week' ? calToggle() : ''
   if (ui.tab === 'voeding' && !voedingTonen()) ui.tab = 'overzicht'
   if (ui.tab === 'overzicht' && voedingTonen()) ui.tab = 'meer'
+  if (ui.tab === 'coach' && !coachAan()) ui.tab = 'week'
   renderTabbar()
-  const renderers = { week: renderWeek, overzicht: renderOverview, schemas: renderSchemas, meer: renderMore, voeding: renderVoedingTab }
+  const renderers = { week: renderWeek, overzicht: renderOverview, schemas: renderSchemas, meer: renderMore, voeding: renderVoedingTab, coach: renderCoachTab }
   const scrolling = ui.tab === 'week' && ui.calMode === 'week' && agendaScrolls()
   const anchor = scrolling ? scrollAnchor() : null
   view.innerHTML = renderers[ui.tab]()
   if (ui.tab === 'voeding') mountVoeding()
   if (ui.tab === 'meer' && ui.morePage === 'account') mountAccount()
-  if (ui.tab === 'meer' && ui.morePage === 'coach') mountCoach('mountMeer', 'coach-root')
-  if (ui.tab === 'week') mountCoach('mountVandaag', 'coach-vandaag')
+  if (ui.tab === 'coach') {
+    mountCoach('mountVandaag', 'coach-vandaag')
+    mountCoach('mountMeer', 'coach-root')
+  }
   if (anchor) restoreScrollAnchor(anchor)
   watchMoreWeeks(scrolling)
   fitAgenda()
@@ -598,6 +601,14 @@ function afterTick(s, big = false) {
 
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 const CHANGELOG = [
+  {
+    v: 50,
+    items: [
+      '📋 Coach heeft nu een eigen tab onderin, tussen Voeding en Schema\'s: je ochtend-check-in, het verkeerslicht, de briefing en berichten staan daar bij elkaar. Een rood stipje betekent: check-in nog open, of iets nieuws van de coach',
+      '🔔 Meldingen (Meer → Meldingen): een herinnering voor je ochtend-check-in, je gewicht en je werkdag, alleen als je het nog niet hebt ingevuld',
+      '🚛 Hoe zwaar je werkdag was vraagt Tarapp nu na werk (vanaf 15:00), niet meer in de ochtend',
+    ],
+  },
   {
     v: 49,
     items: [
@@ -932,7 +943,7 @@ function renderWeek() {
       </div>
       <button class="iconbtn" data-action="next-week" aria-label="Volgende week">›</button>
     </div>
-    <div class="compliment">💛 ${esc(dailyCompliment())}</div>${isCurrent && coachAan() ? '<div id="coach-vandaag"></div>' : ''}
+    <div class="compliment">💛 ${esc(dailyCompliment())}</div>
     ${(() => {
       const bw = blockWeekAt(ws)
       return bw ? `<div class="block-week">📋 ${esc(blockWeekText(bw.week))}</div>` : ''
@@ -1048,7 +1059,7 @@ function renderWeekScroll() {
   title.textContent = 'Tarapp'
   const base = startOfWeek(new Date())
   let html = `
-    <div class="compliment">💛 ${esc(dailyCompliment())}</div>${coachAan() ? '<div id="coach-vandaag"></div>' : ''}
+    <div class="compliment">💛 ${esc(dailyCompliment())}</div>
     <button class="btn block load-earlier" data-action="weeks-earlier">↑ Eerdere weken</button>`
   for (let w = ui.scrollFrom; w <= ui.scrollTo; w++) {
     const ws = addDays(base, 7 * w)
@@ -1248,6 +1259,11 @@ function setPeriod(k, on) {
 function setWeight(k, kg) {
   if (kg == null) delete bodyData().weights[k]
   else bodyData().weights[k] = Math.round(kg * 10) / 10
+  // Gewicht van vandaag ingevuld: vandaag geen herinnering meer (op al je apparaten).
+  if (kg != null && k === todayKey() && accountIngelogd())
+    import('./meldingen.js')
+      .then((m) => m.klaar('gewicht', k))
+      .catch(() => {})
 }
 
 // Een cyclus begint op een ongesteld-dag waarvan de dag ervoor dat niet was.
@@ -1797,6 +1813,7 @@ const MORE_PAGES = {
   account: { title: 'Account', render: () => '<div id="account-root"><p class="muted">Laden…</p></div>' },
   profiel: { title: 'Profiel', render: () => renderProfielCard() },
   coach: { title: 'Coach', render: () => renderCoachPagina() },
+  meldingen: { title: 'Meldingen', render: () => renderMeldingenPagina() },
 }
 
 // ---------- Voeding (eigen module in voeding/, pas geladen als je hem opent) ----------
@@ -1812,7 +1829,21 @@ function renderTabbar() {
     btn.dataset.tab = id
     btn.innerHTML = `<span data-icon="${id}">${iconOrEmoji(id)}</span>${id === 'voeding' ? 'Voeding' : 'Overzicht'}`
   }
+  // Coach als eigen tab tussen Voeding (of Overzicht) en Schema's, alleen met de koppeling aan.
+  const cb = document.querySelector('.tabbar [data-tab="coach"]')
+  if (cb) {
+    cb.hidden = !coachAan()
+    cb.classList.toggle('stip', !cb.hidden && !!coachMod?.stip?.())
+  }
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab))
+}
+
+// Tab Coach: check-in, verkeerslicht, briefing en berichten bovenaan; verbinding en archief eronder.
+const renderCoachTab = () => {
+  title.textContent = 'Coach'
+  const k = todayKey()
+  const gewicht = bodyData().weights[k] == null ? `<button type="button" class="btn block coach-gewicht" data-action="day-sheet" data-date="${k}">⚖️ Gewicht van vandaag invullen</button>` : ''
+  return `<div id="coach-vandaag"></div>${gewicht}<div id="coach-root"><p class="muted">Laden…</p></div><p class="muted coach-instellingen">Coachkoppeling en ochtend-check-in aan of uit: Meer → Coach. Herinneringen: Meer → Meldingen.</p>`
 }
 
 const renderVoedingTab = () => {
@@ -1942,6 +1973,7 @@ function coachCtx() {
     coachAan,
     checkinAan,
     naTekenen: () => fitAgenda(),
+    tabStip: () => renderTabbar(),
     // Activiteit uit het plan zorgen dat hij bestaat (standaardlijst eerst, anders die van de coach).
     zorgVoorType: (t) => {
       const x = state.types.find((y) => y.id === t.id)
@@ -1989,15 +2021,117 @@ function renderCoachPagina() {
       ${
         aan
           ? `<label class="pref-row">
-        <span class="pref-label">Ochtend-check-in<small>Kaart bovenaan vandaag, vanaf 04:00</small></span>
+        <span class="pref-label">Ochtend-check-in<small>Kaart bovenaan de tab Coach, vanaf 04:00</small></span>
         <input type="checkbox" class="switch" data-coach-vlag="coach.checkin" ${checkinAan() ? 'checked' : ''} aria-label="Ochtend-check-in" />
       </label>`
           : '<p class="muted">Uit: Tarapp haalt niets op en stuurt niets. Wat al op dit apparaat staat, blijft bewaard.</p>'
       }
     </section>
-    ${aan ? '<div id="coach-root"><p class="muted">Laden…</p></div>' : ''}`
+    ${aan ? '<p class="muted">Je check-in, briefing, berichten en de verbinding staan in de tab Coach onderin.</p>' : ''}`
 }
 if (accountIngelogd()) startCoach()
+
+// ---------- Meldingen (eigen module meldingen.js; de Worker stuurt ze) ----------
+// Stand lezen kan zonder de module te laden (zelfde sleutel als meldingen.js).
+function meldingenStand() {
+  const std = { aan: false, checkin: { aan: true, tijd: '06:00' }, gewicht: { aan: true, tijd: '06:00' }, werkdag: { aan: true, tijd: '16:15', dagen: 'werkdagen' } }
+  try {
+    const x = JSON.parse(localStorage.getItem('meldingen.v1') || 'null')
+    return x ? { ...std, ...x, checkin: { ...std.checkin, ...x.checkin }, gewicht: { ...std.gewicht, ...x.gewicht }, werkdag: { ...std.werkdag, ...x.werkdag } } : std
+  } catch {
+    return std
+  }
+}
+const kanMelden = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+const TIJDEN = Array.from({ length: 80 }, (_, i) => {
+  const m = 4 * 60 + i * 15
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+})
+function renderMeldingenPagina() {
+  if (!kanMelden()) return '<section class="card"><p>Deze browser kan geen meldingen ontvangen. Zet Tarapp op je beginscherm en open hem vanaf daar.</p></section>'
+  if (!accountIngelogd()) return '<section class="card"><p>Meldingen lopen via je account. Log eerst in bij Meer → Account.</p></section>'
+  const x = meldingenStand()
+  const geblokkeerd = Notification.permission === 'denied'
+  const regel = (soort, label, sub) => `
+    <div class="melding-rij">
+      <label class="pref-row">
+        <span class="pref-label">${label}<small>${sub}</small></span>
+        <input type="checkbox" class="switch" data-melding="${soort}" ${x[soort].aan ? 'checked' : ''} aria-label="${label}" />
+      </label>
+      ${x[soort].aan ? `<label class="melding-tijd">Om <select data-melding-tijd="${soort}">${TIJDEN.map((t) => `<option ${t === x[soort].tijd ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+    </div>`
+  return `
+    <section class="card">
+      <label class="pref-row">
+        <span class="pref-label">Meldingen op deze telefoon<small>Een herinnering als iets nog niet gedaan is. Al gedaan, ook op je andere telefoon? Dan komt er niets</small></span>
+        <input type="checkbox" class="switch" data-melding="aan" ${x.aan ? 'checked' : ''} aria-label="Meldingen" />
+      </label>
+      ${geblokkeerd ? '<p class="coach-fout">Meldingen zijn geblokkeerd voor Tarapp. Druk lang op het Tarapp-icoon → App-info → Meldingen → aan, en zet ze hier daarna aan.</p>' : ''}
+    </section>
+    ${
+      x.aan
+        ? `<section class="card">
+      ${coachAan() ? regel('checkin', 'Ochtend-check-in', 'Knie en hielen, als je hem nog niet hebt ingevuld') : ''}
+      ${regel('gewicht', 'Gewicht', 'Even op de weegschaal, als je vandaag nog niets hebt ingevuld')}
+      ${coachAan() ? regel('werkdag', 'Werkdag', 'Hoe zwaar was je werkdag? Alleen ma–vr') : ''}
+      <p class="muted">Staan check-in en gewicht op dezelfde tijd, dan krijg je één melding.</p>
+      <button type="button" class="btn block" data-action="melding-test">🔔 Stuur een testmelding</button>
+    </section>`
+        : ''
+    }`
+}
+function meldingFout(err, terug) {
+  showToast(err?.message || 'Dat lukte niet. Probeer het zo nog eens.')
+  if (terug) terug()
+  render()
+}
+view.addEventListener('change', (e) => {
+  const soort = e.target.dataset.melding
+  const tijdVan = e.target.dataset.meldingTijd
+  if (!soort && !tijdVan) return
+  import('./meldingen.js')
+    .then(async (m) => {
+      if (soort === 'aan') {
+        if (e.target.checked) {
+          await m.zetAan({ coachAan: coachAan() })
+          showToast('Meldingen staan aan 🔔')
+        } else {
+          await m.zetUit()
+          showToast('Meldingen staan uit')
+        }
+        return render()
+      }
+      const x = m.instellingen()
+      if (soort) x[soort].aan = e.target.checked
+      if (tijdVan) x[tijdVan].tijd = e.target.value
+      await m.werkBij(x, { coachAan: coachAan() })
+      render()
+    })
+    .catch((err) => meldingFout(err, () => soort === 'aan' && (e.target.checked = !e.target.checked)))
+})
+// Coachkoppeling aan of uit: check-in en werkdag gaan mee aan of uit bij de Worker.
+function meldingenNaCoachWissel() {
+  if (!meldingenStand().aan) return
+  import('./meldingen.js')
+    .then((m) => m.werkBij(m.instellingen(), { coachAan: coachAan() }))
+    .catch(() => {})
+}
+
+// Getikt op een melding: naar de juiste plek (coach = tab Coach, gewicht = gewicht van vandaag).
+function openDoel(doel) {
+  if (doel === 'coach' && coachAan()) {
+    ui.tab = 'coach'
+    ui.morePage = null
+    render()
+  } else if (doel === 'gewicht') {
+    if (coachAan()) ui.tab = 'coach'
+    render()
+    openDaySheet(todayKey())
+  }
+}
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (e.data?.type === 'tarapp-doel') openDoel(e.data.doel)
+})
 
 function renderMore() {
   if (ui.morePage === 'overzicht' && !voedingTonen()) ui.morePage = null
@@ -2032,10 +2166,11 @@ function renderMore() {
     <h3 class="pref-head">Trainen</h3>
     <div class="pref-list card">
       ${PROF ? row({ page: 'profiel', icon: 'smiley', color: '#db2777', label: 'Profiel', sub: 'Wie gebruikt Tarapp · hartslagzones', value: appProfiel() ? profielNaam() : '' }) : ''}
-      ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Schema, check-in en briefing van je coach', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
+      ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Coachkoppeling en ochtend-check-in aan of uit', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}
+      ${row({ page: 'meldingen', icon: 'bel', color: '#dc2626', label: 'Meldingen', sub: coachAan() ? 'Check-in, gewicht en werkdag op je telefoon' : 'Herinnering om je gewicht in te vullen', value: meldingenStand().aan ? 'Aan' : '' })}
       ${row({ page: 'herinneringen', icon: 'bel', color: '#ef4444', label: 'Herinneringen', sub: 'Via de Agenda-app van je iPhone', value: state.settings?.reminderLast ? 'Aan' : '' })}
       <label class="pref-row">
         <span class="pref-ico" style="background:#8b5cf6">${svgIcon('stem')}</span>
@@ -5201,6 +5336,14 @@ function dragExercise(exs, i, to) {
 // ---------- Acties ----------
 
 const actions = {
+  'melding-test': (el) => {
+    el.disabled = true
+    import('./meldingen.js')
+      .then((m) => m.test())
+      .then(() => showToast('Testmelding verstuurd. Hij kan een paar seconden onderweg zijn.'))
+      .catch((err) => showToast(err?.message || 'Dat lukte niet.'))
+      .finally(() => (el.disabled = false))
+  },
   'prev-week': () => {
     ui.weekStart = addDays(ui.weekStart, -7)
     render()
@@ -5428,6 +5571,7 @@ view.addEventListener('change', (e) => {
     // Opslag geblokkeerd: dan blijft het zoals het was.
   }
   if (k === 'coach.aan') {
+    meldingenNaCoachWissel()
     if (e.target.checked) startCoach()
     else coachMod?.stop()
     showToast(e.target.checked ? 'Coachkoppeling staat aan 📋' : 'Coachkoppeling staat uit. Je gegevens blijven bewaard.')
@@ -5658,6 +5802,15 @@ renderTabIcons()
 applyTheme()
 
 render()
+
+// Geopend vanuit een melding (?doel=coach of ?doel=gewicht): daarheen, en de URL weer schoon.
+{
+  const doel = new URLSearchParams(location.search).get('doel')
+  if (doel) {
+    history.replaceState(history.state, '', location.pathname + location.hash)
+    openDoel(doel)
+  }
+}
 showChangesSinceLastVisit()
 icuAutoSync()
 
