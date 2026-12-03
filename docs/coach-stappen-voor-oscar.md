@@ -18,7 +18,7 @@ Vier stappen, ±10 minuten. Daarna gaat alles vanzelf.
 3. **Pull request samenvoegen**: repo **Tezt** → **Pull requests** → de PR "Profielen en coachkoppeling" →
    **Merge pull request**. De workflow `voeding-worker` test alles en zet de Worker neer, met de secrets.
    - Waren de secrets er nog niet toen je samenvoegde? Dan: **Actions** → **voeding-worker** → **Run workflow**.
-   - Controle: https://tarapp-voeding.oscar-dillewaard.workers.dev/ toont een regel "Coach: aan".
+   - Controle: https://tarapp-voeding.oscar-dillewaard.workers.dev/ toont "✅ De coachkoppeling staat aan."
    - De PR in **healthbridge-data** (schema's en uitleg voor de coach) mag je ook samenvoegen; die is los hiervan.
 4. **In Tarapp** (na een minuut, of via Meer → App bijwerken):
    - Kies eenmalig je profiel als Tarapp dat vraagt (heb je Voeding als Oscar gebruikt, dan staat het al goed).
