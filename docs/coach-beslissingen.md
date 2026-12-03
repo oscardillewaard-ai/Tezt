@@ -74,3 +74,58 @@ Keuzes die niet (helemaal) in `docs/coach-prompt.md` stonden, met de reden. Stee
     meteen in `coach.js`, zodat de Worker maar één keer open hoeft.
 18. **De test-job in de workflow draait nu ook `npm ci`** (voor jsdom in de Tara-regressietest) en de coachtests. De
     workflow start ook bij wijzigingen in `app.js`, `profielen.js` en `coach/`, zodat de regressietest altijd meedraait.
+
+## App
+
+19. **Coachmodule pas laden als de koppeling aanstaat** (`coach/ui.js`, `briefing.js`, `opslag.js`, `sync.js`). Eén
+    uitzondering: de pijnvraag met meer plekken (`coach/pijn.js`) laadt ook met de koppeling uit als het profiel meer
+    dan één pijnplek heeft (Oscar). Die doet niets over het netwerk en schrijft alleen in de training zelf; zo hoeft de
+    uitgebreide vraag niet in `app.js`. Voor Tara (één plek) blijft het de bestaande vraag.
+20. **Coachkoppeling en check-in zijn per apparaat** (`coach.aan`, `coach.checkin` in localStorage) en volgen zolang je
+    niets kiest het profiel: Oscar aan, Tara uit. Zo hoeft Oscar in stap 4 niets aan te zetten, en ziet Tara niets
+    tot zij het zelf aanzet.
+21. **Het coachvak staat alleen boven de huidige week** (week- en doorlopende weergave), niet in de maandweergave of
+    andere weken. Zonder koppeling staat er geen leeg `div` in de HTML: Tara's weekweergave is byte voor byte gelijk
+    (regressietest).
+22. **Vaste id's voor coachtrainingen** (`c_<coachId>`) en het coachblok (`coachplan_<profiel>`): haalt een tweede
+    apparaat hetzelfde plan op, dan maakt de account-sync geen dubbele trainingen. Een versie die al in de (gesyncte)
+    blokken staat, wordt niet opnieuw toegepast en geeft geen tweede melding.
+23. **Nieuwe trainingen vanaf maandag van deze week**, weghalen alleen vanaf vandaag (§5.3). Een training uit het plan
+    in het verleden van deze week die nog niet bestond, komt er dus wel bij (dan zie je wat er gepland stond).
+24. **"Wissel vandaag naar fietsen" verandert de run zelf** in fietsen (titel "Fietsen, vlak en binnen de pijngrens",
+    status `aangepast`, reden `pijn`), in plaats van een tweede training ernaast te zetten. Zo blijft de koppeling met
+    de coachsessie (`coachId`) bestaan en ziet de coach in de status `aangepast_naar.type = fietsen`. Met
+    "Ongedaan maken". Het geldt voor alle niet-afgevinkte runs van vandaag, ook eigen trainingen (die gaan niet naar
+    de coach).
+25. **Check-ins bewaart de app 60 dagen lokaal** (per apparaat) voor het verkeerslicht (basis = mediaan van 7
+    ochtenden). Een check-in op een ander apparaat telt daar dus niet mee; de coach ziet ze wel allemaal.
+26. **Pijn na training:** per plek pijn tijdens (0–10), RPE, mank, notitie. In de training: `pijn` per plek en
+    `shin` = de hoogste score, zodat het bestaande overzicht ("scheenpijn"-grafiek, badge) blijft werken.
+27. **Status naar de coach:** na elk opslaan (1,5 s later) vergelijkt de app de status van coachtrainingen met wat al
+    verstuurd is (`coach.status`) en stuurt alleen wat veranderd is, per dag één verzending (max. 30 per keer).
+    "Open" gaat alleen mee als er eerder iets anders was verstuurd (bijv. vinkje weer weg). Trainingen ouder dan
+    30 dagen gaan niet meer mee.
+28. **Wachtrij in de app:** op volgorde, met oplopende wachttijd (30 s … 30 min). 400/413 (ongeldig) = weggooien met
+    een waarschuwing in de console; 401/403/503/5xx en offline = later opnieuw. "Nu ophalen" en weer online proberen
+    meteen. De tests vonden hier een echte fout (de wachtrij bleef hangen na een ronde zonder werk); opgelost.
+29. **Briefing:** de kaart toont de nieuwste briefing van vandaag, gisteren of eergisteren; ouder alleen in het archief.
+    De badge "Nieuw" blijft tot je hem opent (per datum + `gemaakt`, dus ook een bijgewerkte briefing krijgt weer een
+    badge). Antwoorden gaan naar `antwoorden/<datum van de briefing>.json`.
+30. **Vragen over knie/hiel uit de briefing** (id begint met `pijn`, `knie` of `hiel`) toont de app niet: dat vraagt de
+    check-in al. Afgesproken in `coach/README.md`; dit is de vangrail.
+31. **Archief:** de briefings die op dit apparaat staan (laatste 14 dagen) plus een knop "Ontbrekende dagen ophalen"
+    (één verzoek per dag, alleen als je erom vraagt). Lokaal na 30 dagen opgeruimd.
+32. **Melding na een plan-update** is een eigen toast met de knop "Bekijk" (de bestaande toast kent alleen
+    "Ongedaan maken"); die opent de lijst met wijzigingen.
+33. **Precache:** de coachbestanden gaan pas de offline-cache in als de koppeling aanstaat (`coach-precache`, zoals
+    Voeding), niet in de vaste shell. Tara downloadt ze dus nooit.
+
+## healthbridge-data
+
+34. **Schema's beschrijven precies wat de Worker schrijft**; getest door de voorbeelden én echte uitvoer van de
+    rekenkern (`voegCheckinSamen`, `voegStatusSamen`, `voegAntwoordSamen`) tegen de schema's te valideren (ajv).
+    Schema's voor wat de coach schrijft laten onbekende velden toe (vooruit compatibel); die van de Worker zijn
+    strikter.
+35. **De validatie-Action** draait alleen bij wijzigingen aan schema's, plan, berichten en briefing (en bij PR's), niet
+    op de commits van de Worker (check-ins, status, antwoorden): dat zou elke check-in Actions-minuten kosten. Hij
+    controleert ook dat een dagbestand naar zijn `datum` heet.
