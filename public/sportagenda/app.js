@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '50' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '51' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -601,6 +601,10 @@ function afterTick(s, big = false) {
 
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 const CHANGELOG = [
+  {
+    v: 51,
+    items: ['🐛 "Niet gedaan of anders? Laat het de coach weten" werkt nu bij elke coachtraining, ook bij gym'],
+  },
   {
     v: 50,
     items: [
@@ -3028,7 +3032,7 @@ function openWorkoutSheet(s) {
       <p></p>
       <button type="button" class="btn primary block" id="start">${startLabel}</button>
       ${planRemoveButton(s)}
-      ${s.bron === 'coach' && coachAan() ? `${s.coachInfo?.details ? `<p class="detail-what coach-details">${esc(s.coachInfo.details)}</p>` : ''}<button type="button" class="btn block" id="coach-status">📋 ${s.coachStatus ? 'Status voor de coach aanpassen' : 'Niet gedaan of anders? Laat het de coach weten'}</button>` : ''}
+      ${coachStatusKnop(s)}
       <div class="actions">
         <button type="button" class="btn" id="edit">Bewerken</button>
         <button type="button" class="btn" id="cancel">Sluiten</button>
@@ -3037,6 +3041,7 @@ function openWorkoutSheet(s) {
     () => {},
   )
   sheet.querySelector('#start').onclick = () => startWorkout(s)
+  koppelCoachStatus(s)
   sheet.querySelector('#edit').onclick = () => {
     closeSheet()
     openSessionSheet(s)
@@ -3059,6 +3064,20 @@ function splitNote(note) {
 // Overzicht van een training zonder schema of intervallen (een run, wandeling,
 // klimtraining, wedstrijd ...): net als bij gym eerst rustig zien wat het is,
 // met één grote knop om af te vinken. Het formulier zit onder "Bewerken".
+// "Niet gedaan of anders?" bij een training uit het coachplan: knop (in elk detailvenster) en wat hij doet.
+function coachStatusKnop(s) {
+  if (s.bron !== 'coach' || !coachAan()) return ''
+  const details = s.coachInfo?.details ? `<p class="detail-what coach-details">${esc(s.coachInfo.details)}</p>` : ''
+  return `${details}<button type="button" class="btn block" id="coach-status">📋 ${s.coachStatus ? 'Status voor de coach aanpassen' : 'Niet gedaan of anders? Laat het de coach weten'}</button>`
+}
+function koppelCoachStatus(s) {
+  sheet.querySelector('#coach-status')?.addEventListener('click', () =>
+    laadCoach()
+      .then((m) => m.openStatus(s, coachCtx()))
+      .catch(() => showToast('De coachmodule laadt niet. Heb je verbinding?')),
+  )
+}
+
 function openSessionDetail(s) {
   const t = typeById(s.typeId)
   const d = fromKey(s.date)
@@ -3102,6 +3121,7 @@ function openSessionDetail(s) {
           : `${s.typeId === 'mediteren' ? '<button type="button" class="btn primary block" id="meditate">🪷 Meditatie starten</button><p></p>' : ''}<button type="button" class="btn ${s.typeId === 'mediteren' ? '' : 'primary'} block" id="tick">✓ Afvinken</button>`
       }
       ${planRemoveButton(s)}
+      ${coachStatusKnop(s)}
       <div class="actions">
         <button type="button" class="btn" id="edit">Bewerken</button>
         <button type="button" class="btn" id="cancel">Sluiten</button>
@@ -3124,7 +3144,7 @@ function openSessionDetail(s) {
     openSessionDetail(s)
   })
   sheet.querySelector('#pain')?.addEventListener('click', () => openShinSheet(s))
-  sheet.querySelector('#coach-status')?.addEventListener('click', () => laadCoach().then((m) => m.openStatus(s, coachCtx())))
+  koppelCoachStatus(s)
   sheet.querySelector('#edit').onclick = () => {
     closeSheet()
     openSessionSheet(s)
