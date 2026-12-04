@@ -307,9 +307,10 @@ function berichtenHtml() {
     .map(
       (b) => `
     <section class="card coach-bericht">
-      <div class="coach-kop"><h3><span class="coach-badge">Nieuw</span> ${ctx.esc(b.titel || 'Bericht van de coach')}</h3>${b.datum ? `<span class="muted">${ctx.esc(korteDatum(b.datum))}</span>` : ''}</div>
+      <div class="coach-kop"><span class="bericht-label">💬 Bericht van je coach <span class="coach-badge">Nieuw</span></span>${b.datum ? `<span class="muted">${ctx.esc(korteDatum(b.datum))}</span>` : ''}</div>
+      <h3>${ctx.esc(b.titel || 'Bericht van de coach')}</h3>
       ${b.tekst ? `<p class="coach-tekst">${ctx.esc(String(b.tekst).slice(0, 2000))}</p>` : ''}
-      <button type="button" class="btn" data-c="gelezen" data-id="${ctx.esc(b.id)}">Gelezen</button>
+      <button type="button" class="btn" data-c="gelezen" data-id="${ctx.esc(b.id)}">Gelezen ✓</button>
     </section>`,
     )
     .join('')
@@ -526,9 +527,22 @@ export function mountMeer(el, c) {
   const n = wachtrij().length
   const gelezen = new Set(lees(LS.gelezen, []) || [])
   const ber = lees(LS.berichten, {})?.berichten || []
+  const oud = ber.filter((b) => gelezen.has(b.id)).slice(0, 30)
+  const probleem = !!(l.fout || p.fout || n)
   el.innerHTML = `
-    <section class="card coach-info">
-      <h2>Verbinding met de coach</h2>
+    <details class="card coach-fold">
+      <summary><span>💬 Eerdere berichten</span><span class="muted">${oud.length}</span></summary>
+      ${
+        oud.length
+          ? `<ul class="coach-lijst">${oud
+              .map((b) => `<li><strong>${ctx.esc(b.titel || 'Bericht')}</strong>${b.datum ? ` <span class="muted">· ${ctx.esc(korteDatum(b.datum))}</span>` : ''}${b.tekst ? `<br><span class="coach-tekst">${ctx.esc(String(b.tekst).slice(0, 2000))}</span>` : ''}</li>`)
+              .join('')}</ul>`
+          : '<p class="muted">Berichten van je coach verschijnen bovenaan zolang ze nieuw zijn; gelezen berichten komen hier.</p>'
+      }
+    </details>
+    ${B.archiefHtml(ctx)}
+    <details class="card coach-fold coach-info"${probleem ? ' open' : ''}>
+      <summary><span>🔗 Verbinding</span><span class="${probleem ? 'coach-fout' : 'muted'}">${probleem ? '⚠︎ aandacht' : l.tijd ? `✓ ${ctx.esc(tijdstip(l.tijd))}` : 'nog niet opgehaald'}</span></summary>
       <p>Laatst opgehaald: <strong>${l.tijd ? ctx.esc(tijdstip(l.tijd)) : 'nog niet'}</strong></p>
       ${l.fout ? `<p class="coach-fout">${ctx.esc(l.fout)}</p>` : ''}
       <p>Plan: <strong>${p.versie ? `${ctx.esc(p.naam || 'coachplan')}` : 'nog geen plan van de coach'}</strong>${p.versie ? ` <span class="muted">· van ${ctx.esc(Number.isFinite(Date.parse(p.versie)) ? tijdstip(Date.parse(p.versie)) : String(p.versie))}</span>` : ''}</p>
@@ -536,19 +550,7 @@ export function mountMeer(el, c) {
       <p>Nog te versturen: <strong>${n}</strong>${n ? ' <span class="muted">(gaat vanzelf zodra het kan)</span>' : ''}</p>
       <button type="button" class="btn primary block" data-c="nu">Nu ophalen</button>
       ${p.wijzigingen?.length ? '<button type="button" class="btn block" data-c="wijzigingen">Laatste wijzigingen in je schema</button>' : ''}
-    </section>
-    <section class="card">
-      <h2>Berichten</h2>
-      ${
-        ber.length
-          ? `<ul class="coach-lijst">${ber
-              .slice(0, 30)
-              .map((b) => `<li>${gelezen.has(b.id) ? '' : '<span class="coach-badge">Nieuw</span> '}<strong>${ctx.esc(b.titel || 'Bericht')}</strong>${b.datum ? ` <span class="muted">· ${ctx.esc(korteDatum(b.datum))}</span>` : ''}${b.tekst ? `<br><span class="coach-tekst">${ctx.esc(String(b.tekst).slice(0, 2000))}</span>` : ''}${gelezen.has(b.id) ? '' : `<br><button type="button" class="linkbtn" data-c="gelezen" data-id="${ctx.esc(b.id)}">Gelezen</button>`}</li>`)
-              .join('')}</ul>`
-          : '<p class="muted">Nog geen berichten.</p>'
-      }
-    </section>
-    ${B.archiefHtml(ctx)}`
+    </details>`
   B.koppelArchief(el, ctx)
   el.onclick = async (e) => {
     const b = e.target.closest('[data-c]')
