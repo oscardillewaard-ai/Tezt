@@ -189,6 +189,22 @@ test('pijnvraag na een training: drie plekken, RPE en mank; null waar niets is i
   assert.deepEqual(na.pijn_tijdens, { knie: 2, 'hiel links': 4, 'hiel rechts': null })
 })
 
+test('"Niet gedaan of anders?" werkt in het gymvenster én in het venster voor runs', async () => {
+  for (const [id, open] of [
+    ['p-di', 'openWorkoutSheet'],
+    ['p-za', 'openSessionDetail'],
+  ]) {
+    t.run(`${open}(state.sessions.find((s) => s.coachId === '${id}'))`)
+    const knop = $('#sheet #coach-status')
+    assert.ok(knop, `${id}: knop zichtbaar`)
+    klik(knop)
+    await wacht(100)
+    assert.ok($('#sheet form.coach-status'), `${id}: statusvenster opent`)
+    klik($('#sheet #cancel'))
+    await wacht(20)
+  }
+})
+
 test('werkdag: vanaf 15:00 een kaartje in de tab Coach, één tik, gaat als ochtend.werkdag naar de coach', async () => {
   t.run(`ui.tab = 'coach'; render()`)
   await wacht(50)
