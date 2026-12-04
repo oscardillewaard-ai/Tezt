@@ -1241,7 +1241,7 @@ function sessionRow(s) {
   const csLabel = cs ? `${cs.status === 'overgeslagen' ? '⏭ Niet gedaan' : '✎ Anders gedaan'}${COACH_REDENEN[cs.reden] ? ` · ${COACH_REDENEN[cs.reden]}` : ''}` : ''
   const csBadge = cs ? ` <span class="coach-status-badge ${cs.status}" title="${esc(cs.reden_tekst || csLabel)}">${esc(csLabel)}</span>` : ''
   return `
-    <div class="session ${s.done ? 'done' : ''} ${cs ? `coach-${cs.status}` : ''} ${s.planId ? 'plan' : ''} ${s.blockId ? 'block' : ''}">
+    <div class="session ${s.done ? 'done' : ''}${cs ? ` coach-${cs.status}` : ''} ${s.planId ? 'plan' : ''} ${s.blockId ? 'block' : ''}">
       <button class="check" data-action="toggle" data-id="${s.id}" aria-label="${s.done ? 'Markeer als niet gedaan' : 'Afvinken'}">${s.done ? CHECK_ICON : ''}</button>
       <button class="s-body" data-action="edit" data-id="${s.id}">
         <span class="s-title">${cs ? `<span class="coach-status-ico ${cs.status}" aria-label="${esc(csLabel)}">${cs.status === 'overgeslagen' ? '⏭' : '✎'}</span> ` : ''}${typeIcon(t)}${esc(s.title || t.name)}${s.planId ? ' <span class="plan-badge">5K</span>' : ''}${s.blockWeek ? ` <span class="block-badge">${esc(s.blockWeek)}</span>` : ''}${shin}</span>
