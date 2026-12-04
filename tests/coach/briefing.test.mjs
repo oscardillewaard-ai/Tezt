@@ -182,3 +182,31 @@ test('bewaren: nieuw of gewijzigd = true, ouder dan 30 dagen opgeruimd; kaart me
   assert.equal(k.querySelector('.coach-badge'), null, 'gelezen: geen badge meer')
   assert.equal(kaartHtml(ctx, '2027-01-20'), '', 'te oud voor de kaart (alleen nog in het archief)')
 })
+
+test('sectie balken: kolommen met waarde, doel-streepje en geplande week; rommel wordt overgeslagen', async () => {
+  const { balkenItems, kopDelen, kaartTegels } = await import('../../public/sportagenda/coach/briefing.js')
+  const s = {
+    titel: 'Loop-km per week',
+    type: 'balken',
+    eenheid: 'km',
+    items: [{ label: '2 nov', waarde: 23 }, ['9 nov', 31.8, 30], { label: '30 nov', waarde: 0, gepland: true }, { label: 'kapot', waarde: 'veel' }, { waarde: 5 }],
+  }
+  assert.equal(balkenItems(s).length, 3)
+  const r = doc(renderBriefing({ secties: [s] }, { esc }))
+  assert.equal(r.querySelectorAll('.bf-kolom').length, 3)
+  assert.equal(r.querySelectorAll('.bf-kolom-doel').length, 1)
+  assert.ok(r.querySelector('.bf-kolom.gepland'))
+  assert.match(r.textContent, /31,8/)
+  assert.match(r.textContent, /streepje = doel/)
+  // Verkeerslicht vooraan de kop wordt een label
+  assert.deepEqual(kopDelen('🟡 Vandaag rustig'), { licht: ['geel', 'Geel'], tekst: 'Vandaag rustig' })
+  assert.equal(kopDelen('Geen licht').licht, null)
+  assert.match(doc(renderBriefing({ kop: '🔴 Niet lopen' }, { esc })).querySelector('.bf-licht.rood').textContent, /Rood/)
+  // Tegels: alleen gemeten waarden, onvolledige dag gemarkeerd
+  const t = kaartTegels({ voeding: { gisteren: { kcal: 994, volledig: false }, doel: { kcal: 2800, eiwit_g: 165 }, week: { eiwit_g: 136 } }, herstel: { rusthartslag: null, hrv: 43 } })
+  assert.deepEqual(
+    t.map((x) => x[1]),
+    ['kcal gisteren (onvolledig)', 'eiwit (week)', 'HRV'],
+  )
+  assert.equal(t[1][2], 'laag')
+})

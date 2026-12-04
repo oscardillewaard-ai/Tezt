@@ -71,10 +71,47 @@ function sectieHtml(s, esc) {
     if (!rijen.length) return ''
     const n = Math.max(kol.length, ...rijen.map((r) => r.length))
     const vul = (r) => Array.from({ length: n }, (_, i) => r[i] ?? '')
-    return `<section class="bf-sectie">${kop}<div class="bf-tabel-wrap"><table class="bf-tabel">${kol.length ? `<thead><tr>${vul(kol).map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rijen.map((r) => `<tr>${vul(r).map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`
+    const isGetal = (c) => /^[\s~±≈<>≤≥+\-–]*\d[\d.,\s]*(%|km|hm|kg|min|u|uur|kcal|g|bpm)?$/i.test(c)
+    return `<section class="bf-sectie">${kop}<div class="bf-tabel-wrap"><table class="bf-tabel">${kol.length ? `<thead><tr>${vul(kol).map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rijen.map((r) => `<tr>${vul(r).map((c) => `<td${isGetal(c) ? ' class="getal"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`
   }
+  if (s.type === 'balken') return balkenHtml(s, kop, esc)
   return '' // onbekend sectietype: overslaan
 }
+
+/** Sectie "balken": kolommen-grafiek, bijv. km per week. items: [{ label, waarde, doel?, markeer? }] of [label, waarde]. */
+export function balkenItems(s) {
+  return (Array.isArray(s?.items) ? s.items : [])
+    .map((x) => (Array.isArray(x) ? { label: x[0], waarde: x[1], doel: x[2] } : isObj(x) ? x : null))
+    .filter((x) => x && getal(x.waarde) !== null && tekstVan(x.label, 30))
+    .slice(0, 16)
+}
+function balkenHtml(s, kop, esc) {
+  const items = balkenItems(s)
+  if (!items.length) return ''
+  const e = tekstVan(s.eenheid, 12)
+  const max = Math.max(...items.map((x) => Math.max(x.waarde, getal(x.doel) ?? 0)), 0) || 1
+  const kol = items
+    .map((x) => {
+      const h = Math.max(2, Math.round((x.waarde / max) * 100))
+      const doel = getal(x.doel)
+      return `<div class="bf-kolom${x.markeer ? ' markeer' : ''}${x.gepland ? ' gepland' : ''}">
+        <span class="bf-kolom-getal">${nl(x.waarde, 1)}</span>
+        <span class="bf-kolom-baan">${doel !== null ? `<span class="bf-kolom-doel" style="bottom:${Math.round((doel / max) * 100)}%" title="doel ${nl(doel, 1)}"></span>` : ''}<span class="bf-kolom-vul" style="height:${h}%"></span></span>
+        <span class="bf-kolom-label">${esc(tekstVan(x.label, 30))}</span>
+      </div>`
+    })
+    .join('')
+  const voet = tekstVan(s.tekst, 400)
+  return `<section class="bf-sectie">${kop}<div class="bf-kolommen" role="img" aria-label="${esc(tekstVan(s.titel, 120) || 'grafiek')}">${kol}</div>${e ? `<p class="bf-kolom-eenheid">${esc(e)}${items.some((x) => getal(x.doel) !== null) ? ' · streepje = doel' : ''}</p>` : ''}${voet ? `<p class="coach-tekst">${esc(voet)}</p>` : ''}</section>`
+}
+
+// Verkeerslicht vooraan de kop (🟢/🟡/🔴): als gekleurd label tonen.
+const LICHT = { '🟢': ['groen', 'Groen'], '🟡': ['geel', 'Geel'], '🔴': ['rood', 'Rood'] }
+export function kopDelen(kop) {
+  const m = String(kop || '').match(/^\s*(🟢|🟡|🔴)\s*/u)
+  return m ? { licht: LICHT[m[1]], tekst: kop.slice(m[0].length) } : { licht: null, tekst: String(kop || '') }
+}
+const lichtPil = (l) => (l ? `<span class="bf-licht ${l[0]}">${l[1]}</span>` : '')
 
 export const MACROS = [
   ['kcal', 'Energie', 'kcal'],
@@ -188,7 +225,7 @@ export function renderBriefing(b, { esc, datum = b?.datum, antwoorden: gegeven =
     const modus = tekstVan(b.modus, 20)
     const delen = [
       `<p class="muted">${modus && modus !== 'dag' ? `${esc(modus.charAt(0).toUpperCase() + modus.slice(1))}briefing · ` : ''}${datum ? esc(datum) : ''}${tekstVan(b.gemaakt) ? ` · ${esc(tekstVan(b.gemaakt).slice(11, 16))}` : ''}</p>`,
-      kop ? `<p class="bf-kop">${esc(kop)}</p>` : '',
+      kop ? (({ licht, tekst }) => `<p class="bf-kop bf-kop-groot">${lichtPil(licht)} ${esc(tekst)}</p>`)(kopDelen(kop)) : '',
       ...(Array.isArray(b.secties) ? b.secties.slice(0, 30).map((s) => sectieHtml(s, esc)) : []),
       voedingHtml(b.voeding, esc),
       herstelHtml(b.herstel, esc),
@@ -206,18 +243,46 @@ export function nieuweBriefing(vandaag = amsDatum()) {
   return !!n && !isGezien(n.datum, n.briefing)
 }
 
-/** Kaart bovenaan vandaag (leeg als er geen recente briefing is). */
+/** Kerngetallen voor de kaart: [waarde, uitleg, klasse]. Alleen wat er is (null = niet gemeten = niet tonen). */
+export function kaartTegels(b) {
+  const v = isObj(b?.voeding) ? b.voeding : {}
+  const g = isObj(v.gisteren) ? v.gisteren : {}
+  const d = isObj(v.doel) ? v.doel : {}
+  const w = isObj(v.week) ? v.week : {}
+  const h = isObj(b?.herstel) ? b.herstel : {}
+  const uit = []
+  if (getal(g.kcal) !== null) uit.push([`${nl(g.kcal)}${getal(d.kcal) ? ` / ${nl(d.kcal)}` : ''}`, `kcal gisteren${g.volledig === false ? ' (onvolledig)' : ''}`, g.volledig === false ? 'vaag' : ''])
+  if (getal(w.eiwit_g) !== null) uit.push([`${nl(w.eiwit_g)}${getal(d.eiwit_g) ? ` / ${nl(d.eiwit_g)}` : ''} g`, 'eiwit (week)', getal(d.eiwit_g) && w.eiwit_g < d.eiwit_g * 0.9 ? 'laag' : ''])
+  if (getal(h.gewicht_7d) !== null) uit.push([`${nl(h.gewicht_7d, 1)} kg`, 'gewicht 7 d', ''])
+  if (getal(h.rusthartslag) !== null) uit.push([nl(h.rusthartslag), 'rusthartslag', ''])
+  if (getal(h.hrv) !== null) uit.push([nl(h.hrv), 'HRV', ''])
+  if (getal(h.slaap_min) !== null) uit.push([`${Math.floor(h.slaap_min / 60)}u${String(Math.round(h.slaap_min % 60)).padStart(2, '0')}`, 'slaap', ''])
+  return uit.slice(0, 4)
+}
+
+/** Kaart bovenaan de tab Coach (leeg als er geen recente briefing is). */
 export function kaartHtml(ctx, vandaag = amsDatum()) {
   const n = nieuwste(vandaag)
   if (!n) return ''
   const { datum, briefing: b } = n
   const nieuw = !isGezien(datum, b)
   const open = tonenVragen(b).filter((q) => !antwoorden()[`${datum}|${q.id}`]).length
+  const { licht, tekst } = kopDelen(tekstVan(b.kop, 300))
+  const tegels = kaartTegels(b)
+  const grafiek = (Array.isArray(b.secties) ? b.secties : []).find((s) => isObj(s) && s.type === 'balken' && balkenItems(s).length)
+  const mini = grafiek
+    ? (() => {
+        const items = balkenItems(grafiek).slice(-6)
+        const max = Math.max(...items.map((x) => x.waarde), 0) || 1
+        return `<span class="hero-grafiek"><span class="hero-grafiek-titel">${ctx.esc(tekstVan(grafiek.titel, 40))}</span><span class="hero-staven">${items.map((x) => `<span class="hero-staaf${x.gepland ? ' gepland' : ''}" style="height:${Math.max(4, Math.round((x.waarde / max) * 100))}%" title="${ctx.esc(tekstVan(x.label, 30))}: ${nl(x.waarde, 1)}"></span>`).join('')}</span></span>`
+      })()
+    : ''
   return `
-    <button type="button" class="card coach-briefing-kaart" data-briefing="${datum}">
-      <span class="coach-kop"><strong>📰 Coachbriefing${datum === vandaag ? '' : ` <span class="muted">· ${ctx.esc(datum)}</span>`}</strong>${nieuw ? '<span class="coach-badge">Nieuw</span>' : ''}</span>
-      ${tekstVan(b.kop, 300) ? `<span class="bf-kop">${ctx.esc(tekstVan(b.kop, 300))}</span>` : ''}
-      <span class="muted">${open ? `${open} ${open === 1 ? 'vraag' : 'vragen'} voor jou · ` : ''}Tik om te lezen ›</span>
+    <button type="button" class="coach-briefing-kaart coach-hero" data-briefing="${datum}">
+      <span class="hero-top"><span class="hero-label">📰 Briefing · ${ctx.esc(datum === vandaag ? 'vandaag' : datum)}</span>${nieuw ? '<span class="coach-badge">Nieuw</span>' : ''}</span>
+      ${tekst ? `<span class="bf-kop hero-kop">${lichtPil(licht)} ${ctx.esc(tekst)}</span>` : ''}
+      ${tegels.length || mini ? `<span class="hero-tegels">${tegels.map(([w, e, k]) => `<span class="hero-tegel ${k || ''}"><strong>${ctx.esc(w)}</strong><small>${ctx.esc(e)}</small></span>`).join('')}${mini}</span>` : ''}
+      <span class="hero-voet">${open ? `<span class="hero-vragen">❓ ${open} ${open === 1 ? 'vraag' : 'vragen'} voor jou</span>` : '<span></span>'}<span class="hero-lees">Lees de briefing ›</span></span>
     </button>`
 }
 
@@ -236,13 +301,16 @@ export function openBriefing(datum, ctx) {
   ctx.openSheet(
     `
     <form method="dialog" class="coach-briefing">
-      <h2>📰 Coachbriefing</h2>
+      <h2 class="bf-titel" tabindex="-1">📰 Coachbriefing</h2>
       ${renderBriefing(b, { esc: ctx.esc, datum, antwoorden: antwoorden() })}
       <div class="actions"><button type="button" class="btn" id="cancel">Sluiten</button></div>
     </form>`,
     () => {},
   )
   const sh = ctx.sheet
+  // Begin bovenaan (anders springt de focus naar het eerste antwoordknopje onderaan).
+  sh.querySelector('.bf-titel')?.focus({ preventScroll: true })
+  sh.scrollTop = 0
   sh.querySelector('#cancel').onclick = () => {
     ctx.closeSheet()
     ctx.render()
@@ -275,7 +343,7 @@ export function beantwoord(datum, vraagId, { antwoord = null, tekst = null }) {
 
 // ---------- Archief (Meer → Coach) ----------
 
-export function archiefHtml(ctx, vandaag = amsDatum()) {
+export function archiefHtml(ctx, vandaag = amsDatum(), { open = false } = {}) {
   const alle = alleBriefings()
   const grens = plusDagen(vandaag, -(ARCHIEF_DAGEN - 1))
   const dagen = Object.keys(alle)
@@ -283,15 +351,15 @@ export function archiefHtml(ctx, vandaag = amsDatum()) {
     .sort()
     .reverse()
   return `
-    <section class="card coach-archief">
-      <h2>Briefings <span class="muted">(laatste ${ARCHIEF_DAGEN} dagen)</span></h2>
+    <details class="card coach-fold coach-archief"${open ? ' open' : ''}>
+      <summary><span>📚 Eerdere briefings</span><span class="muted">${dagen.length}</span></summary>
       ${
         dagen.length
           ? `<ul class="coach-lijst">${dagen.map((d) => `<li><button type="button" class="linkbtn" data-briefing="${d}">${ctx.esc(d)}</button>${tekstVan(alle[d]?.kop, 300) ? ` <span class="muted">· ${ctx.esc(tekstVan(alle[d].kop, 300))}</span>` : ''}</li>`).join('')}</ul>`
           : '<p class="muted">Nog geen briefings op dit apparaat.</p>'
       }
       ${dagen.length < ARCHIEF_DAGEN ? '<button type="button" class="btn block" data-archief-halen>Ontbrekende dagen ophalen</button>' : ''}
-    </section>`
+    </details>`
 }
 
 export function koppelArchief(el, ctx) {
@@ -308,7 +376,7 @@ export function koppelArchief(el, ctx) {
     knop.textContent = 'Bezig…'
     const n = await haalOntbrekende().catch(() => -1)
     ctx.showToast(n < 0 ? 'Ophalen lukte niet. Probeer het later nog eens.' : n ? `${n} briefing${n === 1 ? '' : 's'} opgehaald ✓` : 'Er waren geen andere briefings.')
-    knop.closest('.coach-archief').outerHTML = archiefHtml(ctx)
+    knop.closest('.coach-archief').outerHTML = archiefHtml(ctx, undefined, { open: true })
     koppelArchief(el, ctx)
   })
 }

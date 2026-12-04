@@ -176,25 +176,208 @@
   border-bottom: 0;
 }
 
-/* Briefing */
-.coach-briefing-kaart {
+/* Briefing: kaart bovenaan de tab Coach (donker, veel contrast) */
+.coach-hero {
   display: grid;
-  gap: 4px;
+  gap: 10px;
   width: 100%;
   text-align: left;
-  color: var(--text);
   font: inherit;
-  border-left: 4px solid var(--block);
+  color: var(--bar-text, #fff);
+  background: var(--bar, #1c1917);
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 14px 12px;
+  margin-bottom: 12px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
 }
+.hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.hero-label {
+  font-family: var(--head, inherit);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+  color: var(--route, var(--accent));
+}
+.hero-kop {
+  font-size: 1.05rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.hero-tegels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 6px;
+}
+.hero-tegel {
+  background: rgb(255 255 255 / 0.09);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 10px;
+  padding: 7px 8px;
+  display: grid;
+  gap: 1px;
+}
+.hero-tegel strong {
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+}
+.hero-tegel small {
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+.hero-tegel.laag strong {
+  color: #fcd34d;
+}
+.hero-tegel.vaag strong {
+  opacity: 0.6;
+}
+.hero-grafiek {
+  background: rgb(255 255 255 / 0.09);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: grid;
+  gap: 4px;
+}
+.hero-grafiek-titel {
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+.hero-staven {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 30px;
+}
+.hero-staaf {
+  flex: 1;
+  background: var(--route, var(--accent));
+  border-radius: 3px 3px 0 0;
+}
+.hero-staaf.gepland {
+  background: transparent;
+  border: 1.5px dashed var(--route, var(--accent));
+  border-bottom: 0;
+}
+.hero-voet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+.hero-vragen {
+  background: var(--route, var(--accent));
+  color: var(--accent-ink, #111);
+  font-weight: 700;
+  border-radius: 99px;
+  padding: 3px 10px;
+}
+.hero-lees {
+  font-weight: 700;
+  color: var(--route, var(--accent));
+}
+
+/* Verkeerslicht-label */
+.bf-licht {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 99px;
+  vertical-align: 2px;
+  color: #fff;
+}
+.bf-licht.groen {
+  background: #16a34a;
+}
+.bf-licht.geel {
+  background: #f59e0b;
+  color: #1c1917;
+}
+.bf-licht.rood {
+  background: #dc2626;
+}
+
+/* Bericht van de coach (nieuw, bovenaan) */
+.coach-bericht {
+  border-left: 4px solid var(--route, var(--accent));
+}
+.coach-bericht h3 {
+  margin: 2px 0 4px;
+}
+.bericht-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-text, var(--muted));
+}
+
+/* Inklapbaar (eerdere berichten, briefings, verbinding) */
+.coach-fold > summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  font-weight: 700;
+}
+.coach-fold > summary::-webkit-details-marker {
+  display: none;
+}
+.coach-fold > summary::after {
+  content: '›';
+  margin-left: 8px;
+  transition: transform 0.15s;
+  color: var(--muted);
+}
+.coach-fold[open] > summary {
+  margin-bottom: 8px;
+}
+.coach-fold[open] > summary::after {
+  transform: rotate(90deg);
+}
+.coach-fold > summary > span:last-of-type {
+  margin-left: auto;
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
 .bf-kop {
   font-weight: 600;
 }
+.bf-titel {
+  margin-bottom: 6px;
+}
+.coach-briefing .bf-kop-groot {
+  background: var(--bar, #1c1917);
+  color: var(--bar-text, #fff);
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 1.02rem;
+  line-height: 1.4;
+}
 .bf-sectie {
   margin: 12px 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
 }
 .bf-sectie h3 {
-  font-size: 1rem;
-  margin: 0 0 6px;
+  font-family: var(--head, inherit);
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--route, var(--accent));
 }
 .bf-sectie h4 {
   font-size: 0.88rem;
@@ -215,9 +398,97 @@
 .bf-tabel th,
 .bf-tabel td {
   text-align: left;
-  padding: 4px 6px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--line);
   vertical-align: top;
+}
+.bf-tabel thead th {
+  background: var(--bar, #1c1917);
+  color: var(--bar-text, #fff);
+  font-weight: 700;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border-bottom: 0;
+}
+.bf-tabel thead th:first-child {
+  border-top-left-radius: 8px;
+}
+.bf-tabel thead th:last-child {
+  border-top-right-radius: 8px;
+}
+.bf-tabel tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--text) 4%, var(--card));
+}
+.bf-tabel td:first-child {
+  font-weight: 600;
+}
+.bf-tabel td.getal {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+/* Sectie "balken": kolommen-grafiek */
+.bf-kolommen {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  height: 150px;
+  padding-top: 4px;
+}
+.bf-kolom {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 3px;
+  text-align: center;
+}
+.bf-kolom-getal {
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.bf-kolom-baan {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  background: color-mix(in srgb, var(--text) 5%, var(--card));
+  border-radius: 6px;
+}
+.bf-kolom-vul {
+  width: 100%;
+  background: var(--block);
+  border-radius: 6px 6px 0 0;
+}
+.bf-kolom.markeer .bf-kolom-vul {
+  background: var(--route, var(--accent));
+}
+.bf-kolom.gepland .bf-kolom-vul {
+  background: transparent;
+  border: 2px dashed var(--block);
+  border-bottom: 0;
+}
+.bf-kolom-doel {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 0;
+  border-top: 2px dashed var(--text);
+  z-index: 1;
+}
+.bf-kolom-label {
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bf-kolom-eenheid {
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin: 6px 0 0;
 }
 .bf-tabel small {
   display: block;
@@ -233,7 +504,7 @@
 }
 .bf-balk-baan {
   position: relative;
-  height: 10px;
+  height: 14px;
   background: var(--line);
   border-radius: 99px;
   overflow: hidden;

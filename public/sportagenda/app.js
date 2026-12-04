@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '52' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '53' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -601,6 +601,14 @@ function afterTick(s, big = false) {
 
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 const CHANGELOG = [
+  {
+    v: 53,
+    items: [
+      '🎨 Tab Coach opgeknapt: de briefing staat bovenaan in een donkere kaart met je verkeerslicht, kerngetallen en een mini-grafiek',
+      '📊 In de briefing: grafieken (bijv. km per week) en duidelijkere tabellen',
+      '🗂️ Eerdere berichten, eerdere briefings en de verbinding klappen nu in onderaan',
+    ],
+  },
   {
     v: 52,
     items: ['📋 Coachtraining op "niet gedaan" of "anders gedaan" gezet? Dat zie je nu ook in de agenda, met de reden'],
