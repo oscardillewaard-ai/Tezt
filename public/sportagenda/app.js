@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '51' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '52' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -601,6 +601,10 @@ function afterTick(s, big = false) {
 
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 const CHANGELOG = [
+  {
+    v: 52,
+    items: ['📋 Coachtraining op "niet gedaan" of "anders gedaan" gezet? Dat zie je nu ook in de agenda, met de reden'],
+  },
   {
     v: 51,
     items: ['🐛 "Niet gedaan of anders? Laat het de coach weten" werkt nu bij elke coachtraining, ook bij gym'],
@@ -1208,6 +1212,7 @@ function renderMonth() {
     <p class="muted">Groen omrand = gedaan. Tik op een dag om die week te openen.</p>`
 }
 
+const COACH_REDENEN = { pijn: 'pijn', moe: 'moe', ziek: 'ziek', werk: 'werk', tijd: 'geen tijd', weer: 'weer', anders: 'anders' }
 function sessionRow(s) {
   const t = typeById(s.typeId)
   const tpl = s.templateId && templateById(s.templateId)
@@ -1222,8 +1227,8 @@ function sessionRow(s) {
     busy ? '▶ bezig' : '',
     s.time,
     s.run?.label,
-    // Geen "45 min" als de naam dat al zegt ("Wandelen 45 min").
-    s.duration && !(s.title || '').includes(`${s.duration} min`) ? fmtMinutes(Number(s.duration)) : '',
+    // Geen "45 min" als de naam of de notitie dat al zegt ("Wandelen 45 min", "40 min · Z2 120–148").
+    s.duration && !`${s.title || ''} ${s.note || ''}`.includes(`${s.duration} min`) ? fmtMinutes(Number(s.duration)) : '',
     s.distance ? `${fmtNum(Math.round(s.distance / 100) / 10)} km` : '',
     tpl && !s.planId && !(s.blockId && `${s.title || ''} ${s.note || ''}`.toLowerCase().includes(tplPrefix(tpl))) ? tpl.name : '',
     s.note,
@@ -1231,12 +1236,16 @@ function sessionRow(s) {
     .filter(Boolean)
     .map(esc)
     .join(' · ')
+  // Coachtraining met een status ("Niet gedaan of anders?"): zichtbaar in de agenda.
+  const cs = s.bron === 'coach' && !s.done ? s.coachStatus : null
+  const csLabel = cs ? `${cs.status === 'overgeslagen' ? '⏭ Niet gedaan' : '✎ Anders gedaan'}${COACH_REDENEN[cs.reden] ? ` · ${COACH_REDENEN[cs.reden]}` : ''}` : ''
+  const csBadge = cs ? ` <span class="coach-status-badge ${cs.status}" title="${esc(cs.reden_tekst || csLabel)}">${esc(csLabel)}</span>` : ''
   return `
-    <div class="session ${s.done ? 'done' : ''} ${s.planId ? 'plan' : ''} ${s.blockId ? 'block' : ''}">
+    <div class="session ${s.done ? 'done' : ''}${cs ? ` coach-${cs.status}` : ''} ${s.planId ? 'plan' : ''} ${s.blockId ? 'block' : ''}">
       <button class="check" data-action="toggle" data-id="${s.id}" aria-label="${s.done ? 'Markeer als niet gedaan' : 'Afvinken'}">${s.done ? CHECK_ICON : ''}</button>
       <button class="s-body" data-action="edit" data-id="${s.id}">
-        <span class="s-title">${typeIcon(t)}${esc(s.title || t.name)}${s.planId ? ' <span class="plan-badge">5K</span>' : ''}${s.blockWeek ? ` <span class="block-badge">${esc(s.blockWeek)}</span>` : ''}${shin}</span>
-        ${meta || flags ? `<span class="s-meta">${flags}${meta}</span>` : ''}
+        <span class="s-title">${cs ? `<span class="coach-status-ico ${cs.status}" aria-label="${esc(csLabel)}">${cs.status === 'overgeslagen' ? '⏭' : '✎'}</span> ` : ''}${typeIcon(t)}${esc(s.title || t.name)}${s.planId ? ' <span class="plan-badge">5K</span>' : ''}${s.blockWeek ? ` <span class="block-badge">${esc(s.blockWeek)}</span>` : ''}${shin}</span>
+        ${meta || flags || csBadge ? `<span class="s-meta">${csBadge ? `${csBadge} ` : ''}${flags}${meta}</span>` : ''}
       </button>
     </div>`
 }

@@ -205,6 +205,28 @@ test('"Niet gedaan of anders?" werkt in het gymvenster én in het venster voor r
   }
 })
 
+test('status van een coachtraining is zichtbaar in de agenda, en wissen haalt hem weg', async () => {
+  t.run(`ui.tab = 'week'; render()`)
+  t.run(`openWorkoutSheet(state.sessions.find((s) => s.coachId === 'p-di'))`)
+  klik($('#sheet #coach-status'))
+  await wacht(100)
+  klik($('#sheet [data-s="overgeslagen"]'))
+  klik($('#sheet [data-r="ziek"]'))
+  klik($('#sheet #opslaan'))
+  await wacht(50)
+  const rij = doc.querySelector('[data-id="c_p-di"]').closest('.session')
+  assert.ok(rij.classList.contains('coach-overgeslagen'))
+  assert.match(rij.textContent, /Niet gedaan · ziek/)
+  t.run(`openWorkoutSheet(state.sessions.find((s) => s.coachId === 'p-di'))`)
+  klik($('#sheet #coach-status'))
+  await wacht(100)
+  klik($('#sheet #wis'))
+  await wacht(50)
+  const na = doc.querySelector('[data-id="c_p-di"]').closest('.session')
+  assert.ok(!na.classList.contains('coach-overgeslagen'))
+  assert.doesNotMatch(na.textContent, /Niet gedaan/)
+})
+
 test('werkdag: vanaf 15:00 een kaartje in de tab Coach, één tik, gaat als ochtend.werkdag naar de coach', async () => {
   t.run(`ui.tab = 'coach'; render()`)
   await wacht(50)
