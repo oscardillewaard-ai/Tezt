@@ -3579,3 +3579,37 @@ body.is-dragging .toast {
 .coach-gewicht {
   margin-bottom: 12px;
 }
+
+/* Coachtraining met status "Niet gedaan" of "Anders gedaan" (coach/ui.js openStatus) */
+.session.coach-overgeslagen {
+  background: transparent;
+  border-style: dashed;
+}
+.session.coach-overgeslagen .s-title {
+  text-decoration: line-through;
+  text-decoration-color: var(--muted);
+  opacity: 0.6;
+}
+.session.coach-overgeslagen .check {
+  border-style: dashed;
+  opacity: 0.6;
+}
+.coach-status-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+.coach-status-badge.overgeslagen {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.coach-status-badge.aangepast {
+  background: #fef3c7;
+  color: #92400e;
+}
+.coach-status-ico {
+  text-decoration: none;
+  display: inline-block;
+}
