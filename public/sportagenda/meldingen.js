@@ -8,7 +8,6 @@ const LS_KEY = 'meldingen.v1'
 export const STANDAARD = {
   aan: false,
   checkin: { aan: true, tijd: '06:00' },
-  gewicht: { aan: true, tijd: '06:00' },
   werkdag: { aan: true, tijd: '16:15', dagen: 'werkdagen' },
 }
 
@@ -17,7 +16,9 @@ export function instellingen() {
   try {
     const x = JSON.parse(localStorage.getItem(LS_KEY) || 'null')
     if (!x) return structuredClone(STANDAARD)
-    return { ...structuredClone(STANDAARD), ...x, checkin: { ...STANDAARD.checkin, ...x.checkin }, gewicht: { ...STANDAARD.gewicht, ...x.gewicht }, werkdag: { ...STANDAARD.werkdag, ...x.werkdag } }
+    // 'gewicht' bestaat niet meer (gewicht komt via HealthBridge); een oude instelling valt weg.
+    const { gewicht: _oud, ...rest } = x
+    return { ...structuredClone(STANDAARD), ...rest, checkin: { ...STANDAARD.checkin, ...x.checkin }, werkdag: { ...STANDAARD.werkdag, ...x.werkdag } }
   } catch {
     return structuredClone(STANDAARD)
   }
@@ -63,7 +64,6 @@ const naarBytes = (b64) => {
 function voorWorker(x, coachAan) {
   return {
     checkin: { ...x.checkin, aan: coachAan && x.checkin.aan },
-    gewicht: x.gewicht,
     werkdag: { ...x.werkdag, aan: coachAan && x.werkdag.aan },
   }
 }
@@ -124,7 +124,7 @@ export async function test() {
   await vraag('/push/test', { endpoint: sub.endpoint })
 }
 
-/** Iets is gedaan (bijv. gewicht ingevuld): vandaag geen herinnering meer, op al je apparaten. */
+/** Iets is gedaan: vandaag geen herinnering meer, op al je apparaten. */
 export function klaar(soort, datum) {
   if (!sessie()) return Promise.resolve()
   return vraag('/push/klaar', { soort, datum }).catch(() => {})

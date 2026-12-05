@@ -3576,10 +3576,6 @@ body.is-dragging .toast {
   background: var(--card);
   color: var(--text);
 }
-.coach-gewicht {
-  margin-bottom: 12px;
-}
-
 /* Coachtraining met status "Niet gedaan" of "Anders gedaan" (coach/ui.js openStatus) */
 .session.coach-overgeslagen {
   background: transparent;

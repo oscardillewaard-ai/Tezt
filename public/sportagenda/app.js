@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '53' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '54' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -601,6 +601,10 @@ function afterTick(s, big = false) {
 
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 const CHANGELOG = [
+  {
+    v: 54,
+    items: ['⚖️ Je gewicht komt nu vanzelf binnen via je horloge (Zepp). Daarom geen knop "Gewicht van vandaag invullen" en geen gewicht-herinnering meer. Zelf invullen kan nog steeds: tik in de agenda op een datum'],
+  },
   {
     v: 53,
     items: [
@@ -1280,11 +1284,6 @@ function setPeriod(k, on) {
 function setWeight(k, kg) {
   if (kg == null) delete bodyData().weights[k]
   else bodyData().weights[k] = Math.round(kg * 10) / 10
-  // Gewicht van vandaag ingevuld: vandaag geen herinnering meer (op al je apparaten).
-  if (kg != null && k === todayKey() && accountIngelogd())
-    import('./meldingen.js')
-      .then((m) => m.klaar('gewicht', k))
-      .catch(() => {})
 }
 
 // Een cyclus begint op een ongesteld-dag waarvan de dag ervoor dat niet was.
@@ -1862,9 +1861,8 @@ function renderTabbar() {
 // Tab Coach: check-in, verkeerslicht, briefing en berichten bovenaan; verbinding en archief eronder.
 const renderCoachTab = () => {
   title.textContent = 'Coach'
-  const k = todayKey()
-  const gewicht = bodyData().weights[k] == null ? `<button type="button" class="btn block coach-gewicht" data-action="day-sheet" data-date="${k}">⚖️ Gewicht van vandaag invullen</button>` : ''
-  return `<div id="coach-vandaag"></div>${gewicht}<div id="coach-root"><p class="muted">Laden…</p></div><p class="muted coach-instellingen">Coachkoppeling en ochtend-check-in aan of uit: Meer → Coach. Herinneringen: Meer → Meldingen.</p>`
+  // Gewicht komt via HealthBridge (Zepp → daily.csv), dus hier geen knop om het in te vullen.
+  return `<div id="coach-vandaag"></div><div id="coach-root"><p class="muted">Laden…</p></div><p class="muted coach-instellingen">Coachkoppeling en ochtend-check-in aan of uit: Meer → Coach. Herinneringen: Meer → Meldingen.</p>`
 }
 
 const renderVoedingTab = () => {
@@ -2055,10 +2053,10 @@ if (accountIngelogd()) startCoach()
 // ---------- Meldingen (eigen module meldingen.js; de Worker stuurt ze) ----------
 // Stand lezen kan zonder de module te laden (zelfde sleutel als meldingen.js).
 function meldingenStand() {
-  const std = { aan: false, checkin: { aan: true, tijd: '06:00' }, gewicht: { aan: true, tijd: '06:00' }, werkdag: { aan: true, tijd: '16:15', dagen: 'werkdagen' } }
+  const std = { aan: false, checkin: { aan: true, tijd: '06:00' }, werkdag: { aan: true, tijd: '16:15', dagen: 'werkdagen' } }
   try {
     const x = JSON.parse(localStorage.getItem('meldingen.v1') || 'null')
-    return x ? { ...std, ...x, checkin: { ...std.checkin, ...x.checkin }, gewicht: { ...std.gewicht, ...x.gewicht }, werkdag: { ...std.werkdag, ...x.werkdag } } : std
+    return x ? { ...std, ...x, checkin: { ...std.checkin, ...x.checkin }, werkdag: { ...std.werkdag, ...x.werkdag } } : std
   } catch {
     return std
   }
@@ -2092,11 +2090,13 @@ function renderMeldingenPagina() {
     ${
       x.aan
         ? `<section class="card">
-      ${coachAan() ? regel('checkin', 'Ochtend-check-in', 'Knie en hielen, als je hem nog niet hebt ingevuld') : ''}
-      ${regel('gewicht', 'Gewicht', 'Even op de weegschaal, als je vandaag nog niets hebt ingevuld')}
-      ${coachAan() ? regel('werkdag', 'Werkdag', 'Hoe zwaar was je werkdag? Alleen ma–vr') : ''}
-      <p class="muted">Staan check-in en gewicht op dezelfde tijd, dan krijg je één melding.</p>
-      <button type="button" class="btn block" data-action="melding-test">🔔 Stuur een testmelding</button>
+      ${
+        coachAan()
+          ? `${regel('checkin', 'Ochtend-check-in', 'Knie en hielen, als je hem nog niet hebt ingevuld')}
+      ${regel('werkdag', 'Werkdag', 'Hoe zwaar was je werkdag? Alleen ma–vr')}
+      <button type="button" class="btn block" data-action="melding-test">🔔 Stuur een testmelding</button>`
+          : '<p class="muted">Herinneringen zijn er voor de ochtend-check-in en je werkdag. Die horen bij de coachkoppeling (Meer → Coach).</p>'
+      }
     </section>`
         : ''
     }`
@@ -2138,16 +2138,12 @@ function meldingenNaCoachWissel() {
     .catch(() => {})
 }
 
-// Getikt op een melding: naar de juiste plek (coach = tab Coach, gewicht = gewicht van vandaag).
+// Getikt op een melding: naar de juiste plek (coach = tab Coach). Een oud doel (bijv. 'gewicht') opent gewoon de app.
 function openDoel(doel) {
   if (doel === 'coach' && coachAan()) {
     ui.tab = 'coach'
     ui.morePage = null
     render()
-  } else if (doel === 'gewicht') {
-    if (coachAan()) ui.tab = 'coach'
-    render()
-    openDaySheet(todayKey())
   }
 }
 navigator.serviceWorker?.addEventListener('message', (e) => {
@@ -2191,7 +2187,7 @@ function renderMore() {
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}
-      ${row({ page: 'meldingen', icon: 'bel', color: '#dc2626', label: 'Meldingen', sub: coachAan() ? 'Check-in, gewicht en werkdag op je telefoon' : 'Herinnering om je gewicht in te vullen', value: meldingenStand().aan ? 'Aan' : '' })}
+      ${row({ page: 'meldingen', icon: 'bel', color: '#dc2626', label: 'Meldingen', sub: coachAan() ? 'Check-in en werkdag op je telefoon' : 'Voor check-in en werkdag (coachkoppeling)', value: meldingenStand().aan ? 'Aan' : '' })}
       ${row({ page: 'herinneringen', icon: 'bel', color: '#ef4444', label: 'Herinneringen', sub: 'Via de Agenda-app van je iPhone', value: state.settings?.reminderLast ? 'Aan' : '' })}
       <label class="pref-row">
         <span class="pref-ico" style="background:#8b5cf6">${svgIcon('stem')}</span>
@@ -5840,7 +5836,7 @@ applyTheme()
 
 render()
 
-// Geopend vanuit een melding (?doel=coach of ?doel=gewicht): daarheen, en de URL weer schoon.
+// Geopend vanuit een melding (?doel=coach): daarheen, en de URL weer schoon.
 {
   const doel = new URLSearchParams(location.search).get('doel')
   if (doel) {
