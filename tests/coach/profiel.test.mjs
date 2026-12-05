@@ -125,10 +125,34 @@ test('meldingen: rij onder Meer, pagina zonder push-ondersteuning legt het uit, 
   assert.match(t.view(), /kan geen meldingen ontvangen/, 'jsdom heeft geen PushManager')
   t.run(`openDoel('coach')`)
   assert.equal(t.run('ui.tab'), 'coach')
-  assert.match(t.view(), /Gewicht van vandaag invullen/)
+  // Oscar: gewicht komt via HealthBridge, dus geen knop en geen gewicht-doel. Een oude melding opent gewoon de app.
+  assert.equal(t.run('gewichtMeldingAan()'), false)
+  assert.doesNotMatch(t.view(), /Gewicht van vandaag invullen/)
+  assert.ok(!t.view().includes('coach-gewicht'))
   t.run(`openDoel('gewicht')`)
-  assert.ok(t.sheet().open, 'gewicht: het dagvenster staat open')
-  assert.match(t.sheet().innerHTML, /Gewicht/)
+  assert.ok(!t.sheet().open, 'oude gewicht-melding: geen dagvenster')
+  assert.equal(t.run('ui.tab'), 'coach')
   assert.deepEqual(t.fouten, [])
   t.sluit()
+})
+
+test('gewicht-herinnering per profiel: Tara wel, Oscar niet', () => {
+  const P = globalThis.TarappProfielen
+  assert.equal(P.PROFIELEN.tara.gewichtMelding, true)
+  assert.equal(P.PROFIELEN.oscar.gewichtMelding, false)
+  const tara = JSON.stringify({ version: 1, types: [], templates: [], sessions: [], series: [], plans: [], blocks: [], body: { weights: {}, period: [] }, settings: { welcomed: true, seenVersion: 999, medAdded: true, profiel: 'tara' } })
+  const t = laadTarapp({ ls: { 'sportagenda.v1': tara } })
+  assert.equal(t.run('gewichtMeldingAan()'), true)
+  // Tik op een gewicht-melding: het dagvenster van vandaag gaat open (zoals altijd).
+  t.run(`openDoel('gewicht')`)
+  assert.ok(t.sheet().open, 'Tara: het dagvenster staat open')
+  assert.match(t.sheet().innerHTML, /Gewicht/)
+  // De v54-regel over het gewicht is alleen voor Oscar.
+  assert.ok(!t.run('JSON.stringify(changelogVoorMij(53))').includes('Gewicht van vandaag'))
+  assert.deepEqual(t.fouten, [])
+  t.sluit()
+  const oscar = tara.replace('"profiel":"tara"', '"profiel":"oscar"')
+  const o = laadTarapp({ ls: { 'sportagenda.v1': oscar } })
+  assert.ok(o.run('JSON.stringify(changelogVoorMij(53))').includes('Gewicht van vandaag'))
+  o.sluit()
 })

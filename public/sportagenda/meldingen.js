@@ -59,11 +59,11 @@ const naarBytes = (b64) => {
   return Uint8Array.from(atob(s + '='.repeat((4 - (s.length % 4)) % 4)), (c) => c.charCodeAt(0))
 }
 
-/** Wat naar de Worker gaat: check-in en werkdag alleen met de coachkoppeling aan. */
-function voorWorker(x, coachAan) {
+/** Wat naar de Worker gaat: check-in en werkdag alleen met de coachkoppeling aan, gewicht alleen als het profiel dat heeft. */
+function voorWorker(x, coachAan, gewichtAan = true) {
   return {
     checkin: { ...x.checkin, aan: coachAan && x.checkin.aan },
-    gewicht: x.gewicht,
+    gewicht: { ...x.gewicht, aan: gewichtAan && x.gewicht.aan },
     werkdag: { ...x.werkdag, aan: coachAan && x.werkdag.aan },
   }
 }
@@ -85,25 +85,29 @@ async function abonnement(publicKey) {
 }
 
 /** Meldingen aanzetten: toestemming vragen (moet na een tik), aanmelden en de tijden doorgeven. */
-export async function zetAan({ coachAan }) {
+export async function zetAan({ coachAan, gewichtAan }) {
   if (!kan()) throw new Error('Deze browser kan geen meldingen ontvangen.')
   const toestemming = await Notification.requestPermission()
   if (toestemming !== 'granted') throw new Error(toestemming === 'denied' ? 'Meldingen zijn geblokkeerd. Zet ze aan bij de instellingen van de app (lang op het icoon drukken → App-info → Meldingen).' : 'Geen toestemming gekregen.')
   const { publicKey } = await vraag('/push/sleutel')
   const sub = await abonnement(publicKey)
   const x = { ...instellingen(), aan: true }
-  await vraag('/push/abonneer', { subscription: sub.toJSON(), meldingen: voorWorker(x, coachAan) })
+  await vraag('/push/abonneer', { subscription: sub.toJSON(), meldingen: voorWorker(x, coachAan, gewichtAan) })
   bewaar(x)
   return x
 }
 
-/** Tijden of schakelaars veranderd: opnieuw doorgeven (als meldingen aanstaan). */
-export async function werkBij(x, { coachAan }) {
+/** Tijden of schakelaars veranderd: opnieuw doorgeven (als meldingen aanstaan). Geeft true als de Worker het heeft. */
+export async function werkBij(x, { coachAan, gewichtAan }) {
   bewaar(x)
-  if (!x.aan || !kan() || Notification.permission !== 'granted') return
+  if (!x.aan || !kan() || Notification.permission !== 'granted') return false
   const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription()
-  if (!sub) return zetAan({ coachAan })
-  await vraag('/push/abonneer', { subscription: sub.toJSON(), meldingen: voorWorker(x, coachAan) })
+  if (!sub) {
+    await zetAan({ coachAan, gewichtAan })
+    return true
+  }
+  await vraag('/push/abonneer', { subscription: sub.toJSON(), meldingen: voorWorker(x, coachAan, gewichtAan) })
+  return true
 }
 
 export async function zetUit() {
