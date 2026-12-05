@@ -79,7 +79,7 @@ async function opzet() {
   return { kv, env, call }
 }
 
-const OCHTEND = { checkin: { aan: true, tijd: '06:00' }, werkdag: { aan: true, tijd: '16:15', dagen: 'werkdagen' } }
+const OCHTEND = { checkin: { aan: true, tijd: '06:00' }, gewicht: { aan: true, tijd: '06:00' }, werkdag: { aan: true, tijd: '16:15', dagen: 'werkdagen' } }
 
 test('versleutelen: de telefoon kan het bericht weer lezen (RFC 8291 heen en terug)', async () => {
   const t = await telefoon()
@@ -111,8 +111,8 @@ test('aan de beurt: vanaf de tijd tot 2 uur later', () => {
   assert.equal(aanDeBeurt('06:00', '06:00'), true)
   assert.equal(aanDeBeurt('06:00', '07:45'), true)
   assert.equal(aanDeBeurt('06:00', '08:00'), false)
-  assert.equal(maakBericht(['checkin']).titel, '☀️ Ochtend-check-in')
-  assert.equal(maakBericht(['checkin', 'werkdag']).doel, 'coach')
+  assert.equal(maakBericht(['checkin', 'gewicht']).titel, '☀️ Goedemorgen!')
+  assert.equal(maakBericht(['gewicht']).doel, 'gewicht')
 })
 
 test('routes: niet ingelogd 401, alleen echte pushdiensten, sleutel ophalen', async () => {
@@ -127,7 +127,7 @@ test('routes: niet ingelogd 401, alleen echte pushdiensten, sleutel ophalen', as
   assert.equal((await call('/push/abonneer', { body: { subscription: t2.subscription, meldingen: OCHTEND } })).status, 400)
 })
 
-test('cron: 06:00 één melding voor de check-in, niet nog eens; werkdag om 16:15 alleen op werkdagen', async () => {
+test('cron: 06:00 één melding voor check-in + gewicht, niet nog eens; werkdag om 16:15 alleen op werkdagen', async () => {
   const { kv, call } = await opzet()
   const t = await telefoon()
   assert.equal((await call('/push/abonneer', { body: { subscription: t.subscription, meldingen: OCHTEND } })).status, 200)
@@ -143,7 +143,7 @@ test('cron: 06:00 één melding voor de check-in, niet nog eens; werkdag om 16:1
   assert.equal(b.headers['Content-Encoding'], 'aes128gcm')
   assert.match(b.headers.Authorization, /^vapid t=.+, k=/)
   const inhoud = await t.ontsleutel(b.body)
-  assert.equal(inhoud.titel, '☀️ Ochtend-check-in')
+  assert.equal(inhoud.titel, '☀️ Goedemorgen!')
   assert.equal(inhoud.doel, 'coach')
   await ronde('2027-01-14T06:15')
   assert.equal(d.berichten.length, 1, 'niet nog een keer')
@@ -156,44 +156,27 @@ test('cron: 06:00 één melding voor de check-in, niet nog eens; werkdag om 16:1
   await ronde('2027-01-16T06:00') // zaterdag: ochtend wel
   await ronde('2027-01-16T16:15') // zaterdag: werkdag niet
   assert.equal(d.berichten.length, voor + 1)
-  assert.equal((await t.ontsleutel(d.berichten.at(-1).body)).titel, '☀️ Ochtend-check-in')
+  assert.equal((await t.ontsleutel(d.berichten.at(-1).body)).titel, '☀️ Goedemorgen!')
 })
 
-test('al gedaan: check-in en werkdag via de coach; geldt voor het account', async () => {
+test('al gedaan: gewicht via /push/klaar, check-in en werkdag via de coach; geldt voor het account', async () => {
   const { kv, call, env } = await opzet()
   const t = await telefoon()
   await call('/push/abonneer', { body: { subscription: t.subscription, meldingen: OCHTEND } })
   const d = nepDienst()
-  // Check-in al ingevuld: dan geen melding.
-  assert.equal((await call('/push/klaar', { body: { soort: 'checkin', datum: '2027-01-14' } })).status, 200)
+  // Gewicht al ingevuld: dan alleen de check-in.
+  assert.equal((await call('/push/klaar', { body: { soort: 'gewicht', datum: '2027-01-14' } })).status, 200)
   await pushCron(env, kv, { fetchFn: d.fetch, nu: ams('2027-01-14T06:00') })
-  assert.equal(d.berichten.length, 0, 'check-in al ingevuld: geen melding')
-  await pushCron(env, kv, { fetchFn: d.fetch, nu: ams('2027-01-14T16:15') })
-  assert.equal((await t.ontsleutel(d.berichten[0].body)).titel, '🚛 Hoe was je werkdag?')
+  assert.equal((await t.ontsleutel(d.berichten[0].body)).titel, '☀️ Ochtend-check-in')
   // Werkdag al doorgegeven via de coach (zonder coach-secrets: markeren gebeurt in coach.js; hier direct).
   const { markeerKlaar } = await import('../../proxy/voeding/push.js')
-  await markeerKlaar(kv, OSCAR, '2027-01-15', 'werkdag')
-  await pushCron(env, kv, { fetchFn: d.fetch, nu: ams('2027-01-15T16:15') })
+  await markeerKlaar(kv, OSCAR, '2027-01-14', 'werkdag')
+  await pushCron(env, kv, { fetchFn: d.fetch, nu: ams('2027-01-14T16:15') })
   assert.equal(d.berichten.length, 1, 'werkdag al ingevuld: geen melding')
   // Tara's klaar telt niet voor Oscar.
   await call('/push/klaar', { wie: 'tara', body: { soort: 'checkin', datum: '2027-01-15' } })
   await pushCron(env, kv, { fetchFn: d.fetch, nu: ams('2027-01-15T06:00') })
-  assert.equal((await t.ontsleutel(d.berichten.at(-1).body)).titel, '☀️ Ochtend-check-in')
-})
-
-test('geen gewicht-herinnering meer: ook niet voor een oud abonnement met gewicht aan', async () => {
-  const { kv, call, env } = await opzet()
-  const t = await telefoon()
-  // Zo stuurde een oude app het (vóór v54): gewicht aan om 06:00, check-in uit.
-  await call('/push/abonneer', { body: { subscription: t.subscription, meldingen: { checkin: { aan: false, tijd: '06:00' }, gewicht: { aan: true, tijd: '06:00' } } } })
-  const sub = await kv.get(`push:sub:${(await kv.get('push:index', 'json'))[0]}`, 'json')
-  assert.equal(sub.meldingen.gewicht, undefined, 'gewicht wordt niet meer bewaard')
-  // En een abonnement dat al in KV stond mét gewicht: de cron slaat het over.
-  await kv.put(`push:sub:${(await kv.get('push:index', 'json'))[0]}`, JSON.stringify({ ...sub, meldingen: { ...sub.meldingen, gewicht: { aan: true, tijd: '06:00' } } }))
-  const d = nepDienst()
-  for (const tijd of ['06:00', '06:15', '07:00', '07:45']) await pushCron(env, kv, { fetchFn: d.fetch, nu: ams(`2027-01-14T${tijd}`) })
-  assert.equal(d.berichten.length, 0)
-  assert.equal((await call('/push/klaar', { body: { soort: 'gewicht', datum: '2027-01-14' } })).status, 400)
+  assert.equal((await t.ontsleutel(d.berichten.at(-1).body)).titel, '☀️ Goedemorgen!')
 })
 
 test('abonnement weg bij de pushdienst (410): Worker ruimt het op; opzeggen kan alleen door de eigenaar', async () => {
@@ -216,7 +199,7 @@ test('abonnement weg bij de pushdienst (410): Worker ruimt het op; opzeggen kan 
 test('uit = niets; geen e-mailadressen in de sleutels van KV', async () => {
   const { kv, call } = await opzet()
   const t = await telefoon()
-  await call('/push/abonneer', { body: { subscription: t.subscription, meldingen: { checkin: { aan: false, tijd: '06:00' }, werkdag: { aan: true, tijd: '07:00', dagen: 'alle' } } } })
+  await call('/push/abonneer', { body: { subscription: t.subscription, meldingen: { checkin: { aan: false, tijd: '06:00' }, gewicht: { aan: true, tijd: '07:00' } } } })
   const d = nepDienst()
   await pushCron({}, kv, { fetchFn: d.fetch, nu: ams('2027-01-14T06:00') })
   assert.equal(d.berichten.length, 0)

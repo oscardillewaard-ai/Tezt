@@ -1,5 +1,4 @@
-// Pushmeldingen (Web Push) voor Tarapp: ochtend-check-in en werkdag.
-// (Geen gewicht-herinnering meer: gewicht komt via HealthBridge, Zepp → daily.csv.)
+// Pushmeldingen (Web Push) voor Tarapp: ochtend-check-in, gewicht en werkdag.
 // Onderdeel van de Worker (worker.js stuurt /push/* hierheen, en de cron-trigger naar pushCron).
 //
 //   Tarapp ──POST /push/abonneer (abonnement + tijden)──▶ deze Worker (KV)
@@ -8,15 +7,14 @@
 // - De VAPID-sleutel maakt de Worker zelf één keer aan en bewaart hem in KV (push:vapid). Geen secret nodig.
 // - Alleen met een geldige account-sessie (inloggen met Google). Abonnementen horen bij een account.
 // - "Al gedaan" (push:klaar:<account>:<datum>) geldt voor het account, dus voor al je apparaten:
-//   een check-in of werkdag ziet de Worker zelf binnenkomen (coach.js).
+//   de app meldt gewicht; een check-in of werkdag ziet de Worker zelf binnenkomen (coach.js).
 // - In de melding staat nooit gezondheidsinformatie, alleen een herinnering.
 // - Versleuteling volgens RFC 8291 (aes128gcm) en VAPID volgens RFC 8292, met WebCrypto.
 
 import { ingelogdeGebruiker } from './account.js'
 import { amsDatum, amsTijd } from '../../public/sportagenda/coach/kern.js'
 
-// Oude abonnementen in KV kunnen nog 'gewicht' bevatten: alleen deze soorten worden gestuurd.
-export const MELDING_SOORTEN = ['checkin', 'werkdag']
+export const MELDING_SOORTEN = ['checkin', 'gewicht', 'werkdag']
 const TIJD_RE = /^([01]\d|2[0-3]):(00|15|30|45)$/
 const DATUM_RE = /^\d{4}-\d{2}-\d{2}$/
 const VENSTER_MIN = 120 // een gemiste cron-ronde: tot 2 uur na de tijd nog sturen
@@ -159,16 +157,18 @@ export function meldingenUit(m) {
 
 const TEKSTEN = {
   checkin: { titel: '☀️ Ochtend-check-in', tekst: 'Knie en hielen: 20 seconden, dan weet je coach hoe het gaat.', doel: 'coach' },
+  gewicht: { titel: '⚖️ Even op de weegschaal', tekst: 'Vóór het ontbijt, na het plassen. Tik om je gewicht in te vullen.', doel: 'gewicht' },
   werkdag: { titel: '🚛 Hoe was je werkdag?', tekst: 'Licht, middel of zwaar: één tik.', doel: 'coach' },
 }
 
-/** Eén melding voor alles wat nu aan de beurt is (check-in en werkdag tegelijk = één melding). */
+/** Eén melding voor alles wat nu aan de beurt is (check-in en gewicht tegelijk = één melding). */
 export function maakBericht(soorten) {
   if (soorten.length === 1) return { ...TEKSTEN[soorten[0]], tag: `tarapp-${soorten[0]}` }
+  const ochtend = soorten.includes('checkin') && soorten.includes('gewicht')
   return {
-    titel: '🔔 Tarapp',
-    tekst: soorten.map((s) => TEKSTEN[s].titel).join(' · '),
-    doel: 'coach',
+    titel: ochtend ? '☀️ Goedemorgen!' : '🔔 Tarapp',
+    tekst: ochtend ? `Ochtend-check-in en even op de weegschaal ⚖️${soorten.includes('werkdag') ? ' En je werkdag.' : ''}` : soorten.map((s) => TEKSTEN[s].titel).join(' · '),
+    doel: soorten.includes('checkin') || soorten.includes('werkdag') ? 'coach' : 'gewicht',
     tag: `tarapp-${soorten.join('-')}`,
   }
 }

@@ -18,6 +18,7 @@
       checkin: false, // ochtend-check-in: zelf aan te zetten (Meer → Coach)
       coach: false, // coachkoppeling: opt-in, eigen map coach/tara/
       doorsturen: false, // Voeding naar Healthbridge (de voedingsmodule regelt dit zelf, zoals altijd)
+      gewichtMelding: true, // herinnering om je gewicht in te vullen (Meer → Meldingen)
       zones: null, // hartslagzones: leeg, zelf in te stellen
     },
     oscar: {
@@ -54,6 +55,7 @@
       checkin: true,
       coach: true,
       doorsturen: true,
+      gewichtMelding: false, // gewicht komt via HealthBridge (Zepp → daily.csv, weight_morning)
       zones: { Z1: [0, 125], Z2: [126, 156], Z3: [157, 172], Z4: [173, 187], Z5: [188, 220] },
     },
   }
