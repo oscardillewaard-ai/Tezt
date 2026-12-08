@@ -21,6 +21,8 @@ on:
       - 'public/sportagenda/profielen.js'
       - 'public/sportagenda/app.js'
       - 'tests/coach/**'
+      - 'public/sportagenda/oefeningen/**'
+      - 'tests/strava/**'
       - '.github/workflows/voeding-worker.yml'
   pull_request:
     paths:
@@ -32,6 +34,8 @@ on:
       - 'public/sportagenda/profielen.js'
       - 'public/sportagenda/app.js'
       - 'tests/coach/**'
+      - 'public/sportagenda/oefeningen/**'
+      - 'tests/strava/**'
       - '.github/workflows/voeding-worker.yml'
   workflow_dispatch:
 
@@ -55,6 +59,8 @@ jobs:
         run: node --test tests/voeding/*.test.mjs
       - name: Coach- en profieltests (met de Tara-regressie)
         run: node --test --test-force-exit tests/coach/*.test.mjs
+      - name: Oefeningenbibliotheek en Strava
+        run: node --test --test-force-exit tests/strava/*.test.mjs
 
   deploy:
     needs: test

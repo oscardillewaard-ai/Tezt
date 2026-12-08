@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '54' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '55' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -605,6 +605,13 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 55,
+    items: [
+      '📚 Oefeningen kiezen gaat sneller: begin te typen en Tarapp stelt oefeningen voor, ook je eigen. Zelf iets intypen kan gewoon',
+      '🔁 "Vorige keer" herkent je oefening nu ook als je hem net anders schrijft, zoals Squats of Back squat',
+    ],
+  },
   {
     v: 54,
     profielen: ['oscar'], // alleen voor wie geen gewicht-herinnering meer krijgt
@@ -2510,14 +2517,45 @@ function openSessionSheet(session, date) {
 const isWorkoutSession = (s) => !!(s.templateId || s.typeId === 'gym' || s.log)
 const parseNum = (v) => parseFloat(String(v).replace(',', '.'))
 
-// De oefening met dezelfde naam uit de meest recente afgeronde training.
+// ---------- Oefeningenbibliotheek (oefeningen/bibliotheek.js) ----------
+
+const OEF = globalThis.TarappOefeningen || null
+// Wat telt als dezelfde oefening: dezelfde bibliotheekoefening ("Squats" = "Back squat" = "Squat"),
+// anders dezelfde naam (zonder hoofdletters, leestekens en meervoud-s).
+const exerciseKey = (name) => (OEF ? OEF.sleutel(name) : String(name).trim().toLowerCase())
+const libExercise = (name) => (OEF ? OEF.zoek(name) : null)
+
+// Namen voor de suggestielijst: eerst je eigen oefeningen (schema's en logs, ook die niet in de
+// bibliotheek staan), dan de bibliotheek. Elke oefening één keer.
+function exerciseNameOptions() {
+  const seen = new Set()
+  const names = []
+  const add = (n) => {
+    const name = String(n || '').trim()
+    const k = name && exerciseKey(name)
+    if (!k || seen.has(k)) return
+    seen.add(k)
+    names.push(libExercise(name)?.naam || name)
+  }
+  for (const t of state.templates || []) for (const e of t.exercises || []) add(e.name)
+  for (const s of state.sessions || []) for (const e of s.log?.exercises || []) add(e.name)
+  for (const o of OEF?.LIJST || []) add(o.naam)
+  return names
+}
+
+const exerciseDatalist = () =>
+  `<datalist id="ex-names">${exerciseNameOptions()
+    .map((n) => `<option value="${esc(n)}"></option>`)
+    .join('')}</datalist>`
+
+// De oefening met dezelfde naam (of dezelfde bibliotheekoefening) uit de meest recente afgeronde training.
 function previousExercise(name, sessionId) {
-  const n = name.trim().toLowerCase()
+  const n = exerciseKey(name)
   const past = state.sessions
     .filter((s) => s.id !== sessionId && s.log?.endedAt)
     .sort((a, b) => b.log.endedAt - a.log.endedAt)
   for (const s of past) {
-    const ex = s.log.exercises.find((e) => e.name.trim().toLowerCase() === n)
+    const ex = s.log.exercises.find((e) => exerciseKey(e.name) === n)
     if (ex && ex.sets.some((x) => x.done)) return { ...ex, sets: ex.sets.filter((x) => x.done) }
   }
   return null
@@ -2998,12 +3036,29 @@ const workoutActions = {
     render()
   },
   'wo-add-ex': () => {
-    const name = prompt('Naam van de oefening')?.trim()
-    if (!name) return
-    activeLog().exercises.push(newLogExercise(name, null))
-    save()
-    render()
-    window.scrollTo(0, document.body.scrollHeight)
+    openSheet(
+      `
+      <form method="dialog">
+        <h2>Oefening toevoegen</h2>
+        <label class="field">Naam<input name="exName" list="ex-names" required autocomplete="off" placeholder="Begin te typen, bijv. Squat" /></label>
+        ${exerciseDatalist()}
+        <div class="actions">
+          <button type="button" class="btn" id="cancel">Annuleren</button>
+          <button type="submit" class="btn primary">Toevoegen</button>
+        </div>
+      </form>`,
+      (fd) => {
+        const name = String(fd.get('exName') || '').trim()
+        if (!name) return false
+        const lib = libExercise(name)
+        activeLog().exercises.push(newLogExercise(name, null, { unit: lib?.eenheid }))
+        save()
+        render()
+        window.scrollTo(0, document.body.scrollHeight)
+      },
+    )
+    sheet.querySelector('#cancel').onclick = closeSheet
+    sheet.querySelector('[name="exName"]').focus()
   },
   'wo-del-ex': (el) => {
     const log = activeLog()
@@ -5016,7 +5071,7 @@ function exerciseRow(e = { id: uid(), name: '', sets: 3, reps: '10', weight: '',
     <div class="ex-edit ${e.superset ? 'ss' : ''}" data-id="${e.id}" data-section="${esc(e.section || '')}">
       <div class="ex-edit-top">
         <span class="drag-handle" aria-label="Slepen om te verplaatsen">⠿</span>
-        <input name="name" value="${esc(e.name)}" placeholder="Oefening" aria-label="Oefening" />
+        <input name="name" value="${esc(e.name)}" placeholder="Oefening" aria-label="Oefening" list="ex-names" autocomplete="off" />
         <button type="button" class="mini" data-move="-1" aria-label="Omhoog">▲</button>
         <button type="button" class="mini" data-move="1" aria-label="Omlaag">▼</button>
         <button type="button" class="mini del" aria-label="Oefening verwijderen">✕</button>
@@ -5067,6 +5122,7 @@ function openTemplateSheet(tpl) {
       <label class="field">Naam<input name="tplName" value="${esc(t.name)}" placeholder="Bijv. Full body A" required /></label>
       <label class="field">Notitie<textarea name="tplNote" rows="2" placeholder="Bijv. max 2 sets per oefening">${esc(t.note || '')}</textarea></label>
       <div id="ex-rows">${rows}</div>
+      ${exerciseDatalist()}
       <button type="button" class="linkbtn" id="add-ex">+ Oefening toevoegen</button>
       <div class="actions">
         ${isNew ? '' : '<button type="button" class="btn danger" id="del-tpl">Verwijderen</button>'}
@@ -5104,6 +5160,11 @@ function openTemplateSheet(tpl) {
   })
   rowsEl.addEventListener('change', (e) => {
     if (e.target.name === 'superset') e.target.closest('.ex-edit').classList.toggle('ss', e.target.checked)
+    // Oefening uit de bibliotheek gekozen: neem de eenheid over (Plank = seconden).
+    if (e.target.name === 'name') {
+      const lib = libExercise(e.target.value)
+      if (lib) e.target.closest('.ex-edit').querySelector('[name="unit"]').value = lib.eenheid
+    }
   })
   // Invoegpositie = vóór de eerste rij waarvan het midden onder de vinger ligt.
   const dropIndex = (y) => {

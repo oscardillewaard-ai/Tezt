@@ -106,6 +106,11 @@ komen terug en worden afgevinkt. Staat intervals.icu geen browserverbindingen
 toe (CORS), dan kan `proxy/intervals-cors-worker.js` als Cloudflare Worker
 worden neergezet en als tussenstation worden ingevuld.
 
+Oefeningenbibliotheek: `public/sportagenda/oefeningen/bibliotheek.js` (Nederlandse naam, aliassen, Strava-code,
+eenheid) geeft suggesties bij het toevoegen van oefeningen en laat "vorige keer" dezelfde oefening onder een andere
+naam herkennen. De Strava-codes in `oefeningen/strava-codes.js` maak je opnieuw met
+`node scripts/gen-strava-oefeningen.mjs`. Plan voor de Strava-koppeling: `docs/strava-prompt.md`.
+
 Iconen opnieuw genereren: `node scripts/gen-sportagenda-icons.mjs`.
 
 ### Voeding (in Tarapp)

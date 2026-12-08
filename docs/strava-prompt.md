@@ -40,7 +40,8 @@ veranderen.
 - De verwerking loopt asynchroon. Vraag de status op met `GET {API}/uploads/{id}`, hooguit één keer per seconde
   (gemiddeld duurt het minder dan 2 s). Een dubbele upload geeft
   `error: "... duplicate of activity 123"`.
-- Er zijn **654 geldige `exercise_type`-codes**, in groepen als "Bench Press" en "Squat".
+- Er zijn **656 `exercise_type`-codes in 34 groepen** (654 uniek, een paar staan in twee groepen), zoals
+  "Bench Press" en "Squat". De lijst staat in `public/sportagenda/oefeningen/strava-codes.js`.
 
 **Zonder sets.** `POST {API}/activities` maakt een gewone activiteit met `name`, `sport_type`,
 `start_date_local`, `elapsed_time`, `description` en `visibility`. Sinds november 2026 kan `visibility` ook
@@ -104,7 +105,9 @@ tonen aan anderen en AI-gebruik. **Strava-gegevens gaan nooit naar de coach of n
 - Bij een release: `APP_VERSION` in `app.js`, `CACHE` in `sw.js`, een regel in `CHANGELOG` en `APP_VERSION` in
   `wrangler.toml` ophogen.
 
-## 4. Fase 1: oefeningenbibliotheek
+## 4. Fase 1: oefeningenbibliotheek ✅ (gebouwd in v55)
+Keuzes en afwijkingen van dit plan: zie `docs/strava-beslissingen.md`.
+
 **Bestanden:**
 - `scripts/gen-strava-oefeningen.mjs` haalt de lijst uit de uploads-pagina en schrijft
   `public/sportagenda/oefeningen/strava-codes.js`. Daarin staat
