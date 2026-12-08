@@ -62,6 +62,17 @@ const ICON_PATHS = {
   horloge: '<rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6l.6-3h4.8l.6 3M9 18l.6 3h4.8l.6-3"/><path d="M12 9.5V12l1.6 1.2"/>',
   slot: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/>',
   voeding: '<path d="M12 7.5c-1.6-1.2-4.6-1.4-6.2.6-1.9 2.3-1.1 6.6 1 9.6 1.4 2 3 2.9 5.2 1.9 2.2 1 3.8.1 5.2-1.9 2.1-3 2.9-7.3 1-9.6-1.6-2-4.6-1.8-6.2-.6z"/><path d="M12 7.5c0-2 .8-3.4 2.5-4"/>',
+  // Klein UI-spul dat eerst een emoji was
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  bubbel: '<path d="M4.5 6.5a2 2 0 0 1 2-2h11a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5a2 2 0 0 1-2-2z"/>',
+  timer: '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V10M10 3h4M18.5 7l1.3-1.3"/>',
+  boek: '<path d="M4.5 5.5c2.5-1 5-1 7.5.5v14c-2.5-1.5-5-1.5-7.5-.5z"/><path d="M19.5 5.5c-2.5-1-5-1-7.5.5v14c2.5-1.5 5-1.5 7.5-.5z"/>',
+  prullenbak: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
+  letop: '<path d="M12 4 21 19.5H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/>',
+  been: '<path d="M10 3v7.5l-1.5 6 .5 4.5h7.5c0-1.5-1.5-2-3.5-2.5l-.5-3 1-5.5V3"/>',
+  // Strava: bergtoppen (eigen tekening, niet het Strava-logo).
+  strava: '<path d="M3.5 19 10 6l6.5 13"/><path d="M13 13l2.5-5 5 11"/>',
+  stip: '<circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/>',
   hartje:
     '<path d="M12 20.5s-7.6-4.5-9.4-9.2C1.4 8.1 3.5 4.8 6.9 4.8c2 0 3.6 1.1 5.1 2.9 1.5-1.8 3.1-2.9 5.1-2.9 3.4 0 5.5 3.3 4.3 6.5-1.8 4.7-9.4 9.2-9.4 9.2z" fill="currentColor" stroke="none"/>',
 }

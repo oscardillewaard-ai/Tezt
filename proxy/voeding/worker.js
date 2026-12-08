@@ -20,6 +20,8 @@
 //   /coach/config, /coach/plan, /coach/berichten, /coach/briefing, /coach/checkin, /coach/status,
 //   /coach/antwoord: de coachkoppeling met healthbridge-data (zie coach.js); de cron-trigger werkt
 //                    daarvan de schrijfwachtrij af
+//   /strava/config, /strava/start, /strava/callback, /strava/upload, /strava/ontkoppel, /strava/webhook: gymtrainingen
+//                    met sets op Strava zetten (zie strava.js)
 //   /push/sleutel, /push/abonneer, /push/opzeggen, /push/klaar, /push/test: pushmeldingen (zie push.js); de
 //                    cron-trigger stuurt ze als ze aan de beurt zijn
 //
@@ -30,6 +32,7 @@
 import { accountRoute } from './account.js'
 import { coachActief, coachCron, coachRoute } from './coach.js'
 import { pushCron, pushRoute } from './push.js'
+import { stravaActief, stravaRoute } from './strava.js'
 import { OFF_FIELDS, BOOK_RE, TOKEN_RE, PERSONEN, bouwExport, datumsTussen, maandVan, parseOff, normaliseerBarcode, schoonRegel, voegSamen } from '../../public/sportagenda/voeding/kern.js'
 
 const ALLOWED_ORIGINS = ['https://oscardillewaard-ai.github.io', 'http://localhost:5173', 'http://localhost:4173']
@@ -304,6 +307,7 @@ async function statusPage(kv, env) {
       lines.push(`❌ Opslag gekoppeld, maar schrijven lukt niet: ${err?.message || err}`)
     }
   }
+  lines.push(stravaActief(env) ? '✅ Strava staat aan.' : 'ℹ️ Strava staat uit (geen STRAVA_CLIENT_ID, STRAVA_CLIENT_SECRET of STRAVA_VERIFY_TOKEN).')
   lines.push(coachActief(env) ? '✅ De coachkoppeling staat aan.' : 'ℹ️ De coachkoppeling staat uit (geen HEALTHBRIDGE_TOKEN of TARAPP_COACH_PROFIELEN).')
   return new Response(lines.join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } })
 }
@@ -321,6 +325,7 @@ export default {
       if (path.startsWith('/account/')) return await accountRoute(path, request, env, kv, headers)
       if (path.startsWith('/coach/')) return await coachRoute(path, request, env, kv, headers, ctx)
       if (path.startsWith('/push/')) return await pushRoute(path, request, env, kv, headers)
+      if (path.startsWith('/strava/')) return await stravaRoute(path, request, env, kv, headers)
       if (path === '/voeding/register' && request.method === 'POST') return await register(kv, request, headers)
       if (path === '/voeding/export' && request.method === 'GET') return await exportDays(kv, request, headers, url)
       if (path === '/voeding/off-zoek' && request.method === 'GET') return await offSearch(kv, request, headers, url, env)

@@ -1,6 +1,6 @@
 // Network-first: haal altijd de nieuwste versie op als er internet is, val
 // terug op de cache als je offline bent (bijv. in de gym zonder bereik).
-const CACHE = 'sportagenda-v54'
+const CACHE = 'sportagenda-v56'
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,11 @@ const SHELL = [
   'app.js',
   'plan5k.js',
   'profielen.js',
+  'oefeningen/strava-codes.js',
+  'oefeningen/bibliotheek.js',
+  'oefeningen/spieren.js',
+  'oefeningen/lichaam.js',
+  'oefeningen/fotos.js',
   'icons.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
@@ -16,6 +21,8 @@ const SHELL = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
   'meldingen.js',
+  'strava/ui.js',
+  'strava/kern.js',
 ]
 
 // Voeding (en de scanner met zijn .wasm) wordt pas opgehaald als iemand Voeding
