@@ -47,7 +47,7 @@ export function foutTekst(f) {
       daglimiet: 'Je hebt vandaag al veel naar Strava gestuurd. Probeer het morgen nog eens.',
       'strava-onbereikbaar': 'Strava reageert nu niet. Probeer het zo nog eens.',
       'strava-weigert': 'Strava wilde deze training niet hebben.',
-      uit: 'Strava staat nog niet aan op de server. Oscar moet nog een stap doen (zie docs/strava-stappen-voor-oscar.md).',
+      uit: 'Strava staat nog niet aan. Dat komt later.',
       offline: 'Geen verbinding. Probeer het opnieuw als je internet hebt.',
       ongeldig: 'Er klopt iets niet aan deze training. Laat het Oscar weten.',
     }[f] || `Er ging iets mis (${f}).`

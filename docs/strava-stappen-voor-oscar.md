@@ -71,6 +71,12 @@ Kort overzicht:
      dan gewoon. Alleen merkt Tarapp dan niet vanzelf dat iemand op Strava.com de toegang intrekt. Opnieuw draaien
      lost het meestal op.
 
+   - De Tarapp-rij **Meer → Strava** verschijnt pas als de Worker zegt dat Strava aanstaat. Tarapp vraagt dat bij
+     het openen na, hooguit één keer per dag. Het kan dus tot een dag duren voor de rij er staat. Zonder secrets
+     blijft de rij weg, ook voor Tara.
+   - Er staat nog geen regel over Strava in "Wat is er nieuw". Vraag Claude om die toe te voegen (met een nieuwe
+     versie) zodra Strava werkt, dan ziet Tara het ook.
+
 ## Stap 4. Koppelen en testen in Tarapp
 
 1. **Eerst de zichtbaarheid veilig zetten.** Open de Strava-app → **Jij** → tandwiel → **Privacyinstellingen** →

@@ -110,7 +110,8 @@ test('Meer → Strava: stand van de koppeling, instellingen, en terugkomen van S
   const t = laadTarapp({ nu: NU, echteModules: worker, ls: { 'sportagenda.v1': staat() } })
   try {
     t.run(`ui.tab = 'meer'; render()`)
-    assert.ok(t.w.document.querySelector('[data-page="strava"]'), 'rij onder Meer als je bent ingelogd')
+    await wacht(100) // bij het openen vraagt Tarapp na of Strava aanstaat
+    assert.ok(t.w.document.querySelector('[data-page="strava"]'), 'rij onder Meer als Strava aanstaat')
     t.run(`ui.morePage = 'strava'; render()`)
     await wacht(100)
     const root = t.w.document.getElementById('strava-root')
@@ -133,5 +134,19 @@ test('Meer → Strava: stand van de koppeling, instellingen, en terugkomen van S
     assert.equal(JSON.parse(terug.ls()['tarapp.strava']).gekoppeld, true)
   } finally {
     terug.sluit()
+  }
+})
+
+test('Meer → Strava: geen rij zolang Strava op de server uit staat', async () => {
+  const worker = nepWorker({ config: { actief: false, gekoppeld: false } })
+  const t = laadTarapp({ nu: NU, echteModules: worker, ls: { 'sportagenda.v1': staat() } })
+  try {
+    t.run(`ui.tab = 'meer'; render()`)
+    await wacht(100)
+    assert.ok(worker.calls.some((c) => c.pad === '/strava/config'), 'Tarapp vraagt het na')
+    assert.equal(t.w.document.querySelector('[data-page="strava"]'), null)
+    assert.doesNotMatch(t.run(`JSON.stringify(CHANGELOG[0])`), /Strava op Strava|Zet je gymtraining op Strava/)
+  } finally {
+    t.sluit()
   }
 })

@@ -616,7 +616,6 @@ const CHANGELOG = [
   {
     v: 56,
     items: [
-      '🟧 Zet je gymtraining op Strava, met al je sets, herhalingen en kilo\'s. Koppel eerst onder Meer → Strava; na het afronden vraagt Tarapp of hij erop moet. Tarapp post nooit vanzelf',
       '🏅 De oefeningenlijst is nu precies die van Strava, met Strava\'s namen. Zoeken op de Nederlandse naam werkt nog steeds: "Bankdrukken" vindt Barbell bench press',
       '🔗 In je schema\'s zie je per oefening bij welke Strava-oefening hij hoort. Herkent Tarapp hem niet, tik dan op "Kies de Strava-oefening". Je eigen naam blijft gewoon staan',
       '🗂️ Schema\'s is opgeruimd: je schema\'s bovenaan, met 📅 Plannen om er een in je agenda te zetten. Lopende blokken zijn ingeklapt. Terug naar 5 km en Trainingsblok laden staan nu onder Meer › Trainingsplannen',
@@ -2302,7 +2301,7 @@ function renderMore() {
       ${PROF ? row({ page: 'profiel', icon: 'smiley', color: '#db2777', label: 'Profiel', sub: 'Wie gebruikt Tarapp · hartslagzones', value: appProfiel() ? profielNaam() : '' }) : ''}
       ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Coachkoppeling en ochtend-check-in aan of uit', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
-      ${accountIngelogd() ? row({ page: 'strava', icon: 'strava', color: '#fc4c02', label: 'Strava', sub: 'Gymtrainingen met al je sets op Strava zetten', value: stravaCache()?.gekoppeld ? 'Gekoppeld' : '' }) : ''}
+      ${accountIngelogd() && stravaCache()?.actief ? row({ page: 'strava', icon: 'strava', color: '#fc4c02', label: 'Strava', sub: 'Gymtrainingen met al je sets op Strava zetten', value: stravaCache()?.gekoppeld ? 'Gekoppeld' : '' }) : ''}
       ${row({ page: 'plannen', icon: 'doos', color: '#0891b2', label: 'Trainingsplannen', sub: 'Terug naar 5 km · trainingsblok laden', value: activePlan() || state.blocks.length ? 'Actief' : '' })}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}
@@ -6260,10 +6259,13 @@ if (stravaTerug) {
     .then((m) => m.verwerkTerugkeer(stravaTerug, stravaCtx()))
     .then(() => ui.morePage === 'strava' && render())
     .catch(() => {})
-} else if (accountIngelogd() && stravaCache() && Date.now() - (stravaCache().at || 0) > 86400e3) {
-  // Eens per dag nagaan of de koppeling er nog is (alleen als je Strava ooit hebt geopend).
+} else if (accountIngelogd() && Date.now() - (stravaCache()?.at || 0) > 86400e3) {
+  // Eens per dag nagaan of Strava aanstaat en de koppeling er nog is. De rij onder Meer verschijnt pas als
+  // Strava aanstaat, dus daarna één keer opnieuw tekenen als dat veranderde.
+  const wasActief = !!stravaCache()?.actief
   laadStrava()
     .then((m) => m.ververs())
+    .then((c) => { if (!!c?.actief !== wasActief) render() })
     .catch(() => {})
 }
 
