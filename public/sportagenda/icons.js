@@ -70,6 +70,8 @@ const ICON_PATHS = {
   prullenbak: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
   letop: '<path d="M12 4 21 19.5H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r="1" fill="currentColor" stroke="none"/>',
   been: '<path d="M10 3v7.5l-1.5 6 .5 4.5h7.5c0-1.5-1.5-2-3.5-2.5l-.5-3 1-5.5V3"/>',
+  // Strava: bergtoppen (eigen tekening, niet het Strava-logo).
+  strava: '<path d="M3.5 19 10 6l6.5 13"/><path d="M13 13l2.5-5 5 11"/>',
   stip: '<circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/>',
   hartje:
     '<path d="M12 20.5s-7.6-4.5-9.4-9.2C1.4 8.1 3.5 4.8 6.9 4.8c2 0 3.6 1.1 5.1 2.9 1.5-1.8 3.1-2.9 5.1-2.9 3.4 0 5.5 3.3 4.3 6.5-1.8 4.7-9.4 9.2-9.4 9.2z" fill="currentColor" stroke="none"/>',

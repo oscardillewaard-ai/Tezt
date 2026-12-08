@@ -381,10 +381,11 @@ test('spierenkaart: elke spier heeft een vorm; primair en secundair krijgen hun 
   const L = globalThis.TarappLichaam
   assert.deepEqual([...L.SPIER_IDS].sort(), S.SPIEREN.map((m) => m.id).sort())
   const svg = L.spierenkaart(O.opCode('BARBELL_BENCH_PRESS'))
-  for (const id of L.SPIER_IDS) assert.match(svg, new RegExp(`data-spier="${id}"`), id)
+  for (const id of L.SPIER_IDS) assert.match(svg, new RegExp(`data-spier="([^"]* )?${id}( [^"]*)?"`), id)
   assert.match(svg, /data-spier="borst" class="p"/)
   assert.match(svg, /data-spier="triceps" class="s"/)
   assert.match(svg, /data-spier="quadriceps" class=""/)
+  assert.match(svg, /data-spier="biceps" class=""/)
   assert.match(svg, /aria-label="Spierenkaart: vooral borst"/)
 })
 

@@ -3876,31 +3876,34 @@ body.is-dragging .toast {
   color: #dc2626;
 }
 
-/* Spierenkaart (oefeningen/lichaam.js) */
+/* Spierenkaart (oefeningen/lichaam.js, tekening uit Rekapp) */
 .spierenkaart {
   display: block;
   width: 100%;
-  max-width: 320px;
+  max-width: 340px;
   margin: 4px auto;
 }
 .spierenkaart.klein {
   max-width: 120px;
 }
 .spierenkaart .lichaam {
-  fill: var(--bg);
-  stroke: var(--line);
+  fill: color-mix(in srgb, var(--muted) 22%, var(--card));
+  stroke: color-mix(in srgb, var(--muted) 40%, var(--card));
   stroke-width: 0.8;
+  stroke-linejoin: round;
 }
 .spierenkaart [data-spier] {
-  fill: var(--line);
+  fill: color-mix(in srgb, var(--muted) 38%, var(--card));
   stroke: var(--card);
   stroke-width: 0.5;
+  stroke-linejoin: round;
 }
 .spierenkaart [data-spier].s {
-  fill: color-mix(in srgb, var(--accent) 45%, var(--card));
+  fill: color-mix(in srgb, var(--accent) 50%, var(--card));
 }
 .spierenkaart [data-spier].p {
   fill: var(--accent);
+  stroke: color-mix(in srgb, var(--accent) 60%, #000);
 }
 .spierenkaart text {
   font-size: 7px;
@@ -4044,4 +4047,73 @@ body.is-dragging .toast {
   .ui-boek { --uc: #c4b5fd; }
   .ui-agenda { --uc: #93c5fd; }
   .ui-timer { --uc: #fb7185; }
+}
+
+/* Strava (strava/ui.js) */
+.btn.strava-btn {
+  background: #fc4c02;
+  border-color: #fc4c02;
+  color: #fff;
+  font-weight: 700;
+}
+.btn.strava-btn:disabled {
+  opacity: 0.6;
+}
+.warn-text {
+  color: #b45309;
+}
+.strava-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  text-align: center;
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 10px 4px;
+  margin: 8px 0;
+}
+.strava-stats small {
+  display: block;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.strava-stats strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.strava-lijst {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+.strava-ex {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.strava-ex .grow {
+  flex: 1;
+  min-width: 0;
+}
+.strava-koppel-slot {
+  flex-basis: 100%;
+}
+.strava-koppel-slot:empty {
+  display: none;
+}
+.strava-voorbeeld pre {
+  white-space: pre-wrap;
+  font: inherit;
+  font-size: 0.85rem;
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 10px;
+}
+.strava-stand a {
+  color: #fc4c02;
+  font-weight: 600;
 }

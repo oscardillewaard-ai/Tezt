@@ -21,6 +21,8 @@ const SHELL = [
   'icons/apple-touch-icon.png',
   'icons/badge-96.png',
   'meldingen.js',
+  'strava/ui.js',
+  'strava/kern.js',
 ]
 
 // Voeding (en de scanner met zijn .wasm) wordt pas opgehaald als iemand Voeding

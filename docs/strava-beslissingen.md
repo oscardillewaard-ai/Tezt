@@ -84,3 +84,46 @@ leidend"). Dit vervangt de punten hierboven over de 80 eigen oefeningen en "Alle
   - Met de hand voor de veelgebruikte oefeningen, daarna in deze volgorde: code-uitzonderingen,
     free-exercise-db op naam, trefwoorden, en de spiergroep.
   - Verantwoording: `docs/oefening-spieren-rapport.md`.
+
+## Fase 2: de Worker (v56)
+
+- **`proxy/voeding/strava.js`**, zoals in het plan: config, start, callback, upload (+ status), ontkoppel en
+  webhook. Alles behalve callback en webhook alleen voor wie is ingelogd (dezelfde sessie als account en coach).
+- **Tokens versleuteld** met de bestaande `versleutel()` uit `account.js` (AES-GCM, `DATA_KEY`, gebonden aan het
+  account). De test controleert dat het access token niet leesbaar in KV staat.
+- **State** is 48 hex-tekens, eenmalig en 10 minuten geldig. Zonder `activity:write` in `scope` gaat de app terug
+  met `#strava=fout-rechten` en wordt er niets bewaard.
+- **Terug naar de app:** standaard `https://oscardillewaard-ai.github.io/Tezt/sportagenda/`, te overschrijven met
+  de var `STRAVA_APP_URL` (bijv. om lokaal te testen).
+- **Upload:** de Worker controleert de vorm (`controleerUpload`) en zet het bestand als multipart door, met
+  `external_id = tarapp-<sessie>[.<poging>]`. Daarna tot 5× de status, 1 s ertussen. Dubbel wordt `status: 'dubbel'`
+  met het activity-id uit de foutmelding.
+- **Daglimiet** 30 uploads per account per dag (KV-teller, 2 dagen TTL). De teller telt pogingen, ook mislukte, zodat
+  een app die blijft proberen wordt afgeremd.
+- **Zichtbaarheid:** Strava's upload-API kent geen `visibility`. De keuze in Tarapp geldt dus alleen voor de route
+  zonder sets (`POST /activities`). Bij uploads geldt de standaard uit de Strava-app. Dit staat ook in de app en in
+  de stappen voor Oscar.
+- **Webhook-aanmelding** in de workflow: eerst `GET push_subscriptions`; alleen bij een lege lijst `POST`. Faalt
+  nooit (`continue-on-error` en alleen `::warning::`).
+- **Niet gecontroleerd tegen het echte Strava:** alles is getest met een nep-Strava volgens de docs van
+  8 december 2026. De eerste echte koppeling (stap 5 in `docs/strava-stappen-voor-oscar.md`) is de echte test.
+
+## Fase 3: "Zet op Strava" in Tarapp (v56)
+
+- **`strava/kern.js`** (puur): `maakUpload` volgens het plan. Kleine keuzes:
+  - herhalingen die geen getal zijn ("max") gaan niet als `repetitions` mee, wel als regel in de beschrijving;
+  - een PR telt alleen als er een eerdere afgeronde training met dezelfde oefening is (anders is alles een PR);
+  - "gym" (WeightTraining) = type gym of een training met schema; anders Workout.
+- **`strava/ui.js`** wordt pas geladen als het nodig is (Meer → Strava, "Zet op Strava", terugkomen van Strava).
+  Zo kost het niets voor wie Strava niet gebruikt, en raakt een Worker die niet reageert de rest van Tarapp niet.
+- **Laatst bekende stand** in localStorage `tarapp.strava` (`{ actief, gekoppeld, naam, at }`), zodat Tarapp ook
+  zonder netwerk weet of het de knop moet tonen. Eens per dag ververst, en bij het openen van Meer → Strava.
+- **Na afronden:** het venster "Zet op Strava" komt na 1,2 s (na de confetti), alleen als Strava gekoppeld is,
+  "Na afronden vragen" aan staat en er iets is afgevinkt. Versturen doe je altijd zelf.
+- **Koppel** in het venster gebruikt dezelfde lijst en `stravaMap` als de schema-editor.
+- **Na het versturen** `s.strava = { status, activityId, uploadId, at, hash, poging }`. In het overzicht van de
+  training: "✅ Staat op Strava" met link, of "Aangepast nadat hij op Strava kwam" als de log veranderde (hash). Opnieuw
+  versturen verhoogt `poging`, zodat Strava het niet als dubbel weigert.
+- **Icoon onder Meer:** een eigen bergjes-icoon in Strava-oranje, niet het Strava-logo. De knop "Koppelen met
+  Strava" is een gewone Tarapp-knop in oranje. Strava's merkrichtlijnen vragen om hun officiële "Connect with
+  Strava"-knop; dat kan Oscar later nog vervangen als Strava erom vraagt bij de capaciteitsaanvraag.

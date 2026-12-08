@@ -476,6 +476,7 @@ function render() {
   view.innerHTML = renderers[ui.tab]()
   if (ui.tab === 'voeding') mountVoeding()
   if (ui.tab === 'meer' && ui.morePage === 'account') mountAccount()
+  if (ui.tab === 'meer' && ui.morePage === 'strava') mountStrava()
   if (ui.tab === 'coach') {
     mountCoach('mountVandaag', 'coach-vandaag')
     mountCoach('mountMeer', 'coach-root')
@@ -615,6 +616,7 @@ const CHANGELOG = [
   {
     v: 56,
     items: [
+      '🟧 Zet je gymtraining op Strava, met al je sets, herhalingen en kilo\'s. Koppel eerst onder Meer → Strava; na het afronden vraagt Tarapp of hij erop moet. Tarapp post nooit vanzelf',
       '🏅 De oefeningenlijst is nu precies die van Strava, met Strava\'s namen. Zoeken op de Nederlandse naam werkt nog steeds: "Bankdrukken" vindt Barbell bench press',
       '🔗 In je schema\'s zie je per oefening bij welke Strava-oefening hij hoort. Herkent Tarapp hem niet, tik dan op "Kies de Strava-oefening". Je eigen naam blijft gewoon staan',
       '🗂️ Schema\'s is opgeruimd: je schema\'s bovenaan, met 📅 Plannen om er een in je agenda te zetten. Lopende blokken zijn ingeklapt. Terug naar 5 km en Trainingsblok laden staan nu onder Meer › Trainingsplannen',
@@ -1866,6 +1868,7 @@ const MORE_PAGES = {
   herinneringen: { title: 'Herinneringen', render: () => renderRemindersCard() },
   overzicht: { title: 'Overzicht', render: () => renderOverview() },
   account: { title: 'Account', render: () => '<div id="account-root"><p class="muted">Laden…</p></div>' },
+  strava: { title: 'Strava', render: () => '<div id="strava-root"><p class="muted">Laden…</p></div>' },
   plannen: {
     title: 'Trainingsplannen',
     render: () => `
@@ -2016,6 +2019,49 @@ function mountAccount() {
 }
 
 if (accountIngelogd()) import('./account/account.js').then((m) => m.start(accountCtx())).catch(() => {})
+
+// ---------- Strava (eigen module in strava/, pas geladen als het nodig is) ----------
+// Een gymtraining met sets op Strava zetten via de Worker. De laatst bekende stand (gekoppeld of niet) staat in
+// localStorage 'tarapp.strava', zodat Tarapp zonder netwerk weet of het de knop moet tonen.
+const stravaCache = () => {
+  try {
+    return JSON.parse(localStorage.getItem('tarapp.strava')) || null
+  } catch {
+    return null
+  }
+}
+const stravaKan = () => accountIngelogd() && !!stravaCache()?.gekoppeld
+const laadStrava = () => import('./strava/ui.js')
+const stravaCtx = () => ({
+  esc,
+  sheet,
+  openSheet,
+  closeSheet,
+  showToast,
+  save,
+  render,
+  uico,
+  getState: () => state,
+  libExercise,
+  exerciseKey,
+  typeById,
+  templateById,
+  pickerHtml: exercisePickerHtml,
+  wirePicker: wireExercisePicker,
+  linkStrava: linkStravaExercise,
+})
+function openStrava(s) {
+  laadStrava()
+    .then((m) => m.openZetOpStrava(s, stravaCtx()))
+    .catch(() => showToast('Strava kan nu niet laden. Probeer het zo nog eens.'))
+}
+function mountStrava() {
+  const el = document.getElementById('strava-root')
+  if (!el) return
+  laadStrava()
+    .then((m) => m.mountMeer(el, stravaCtx()))
+    .catch(() => (el.innerHTML = '<section class="card"><p class="muted">Strava kan nu niet laden. Controleer je internet.</p></section>'))
+}
 
 // ---------- Coachkoppeling (eigen module in coach/, alleen geladen als hij aanstaat) ----------
 // Uit = coach/ wordt niet geladen en er gaat niets weg; wat lokaal staat (coach.*) blijft bewaard.
@@ -2256,6 +2302,7 @@ function renderMore() {
       ${PROF ? row({ page: 'profiel', icon: 'smiley', color: '#db2777', label: 'Profiel', sub: 'Wie gebruikt Tarapp · hartslagzones', value: appProfiel() ? profielNaam() : '' }) : ''}
       ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Coachkoppeling en ochtend-check-in aan of uit', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
+      ${accountIngelogd() ? row({ page: 'strava', icon: 'strava', color: '#fc4c02', label: 'Strava', sub: 'Gymtrainingen met al je sets op Strava zetten', value: stravaCache()?.gekoppeld ? 'Gekoppeld' : '' }) : ''}
       ${row({ page: 'plannen', icon: 'doos', color: '#0891b2', label: 'Trainingsplannen', sub: 'Terug naar 5 km · trainingsblok laden', value: activePlan() || state.blocks.length ? 'Actief' : '' })}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}
@@ -3273,6 +3320,9 @@ const workoutActions = {
     ui.active = null
     render()
     if (justFinished) afterTick(s, true)
+    // "Zet op Strava?": alleen als Strava gekoppeld is en er iets is afgevinkt. Nooit vanzelf versturen.
+    if (justFinished && stravaKan() && state.settings?.strava?.vragen !== false && s.log.exercises.some((e) => e.sets.some((x) => x.done)))
+      setTimeout(() => !sheet.open && openStrava(s), reduceMotion() ? 0 : 1200)
   },
   'wo-discard': () => {
     const s = state.sessions.find((x) => x.id === ui.active)
@@ -3325,6 +3375,7 @@ function openWorkoutSheet(s) {
       <h2 class="with-ico">${typeIcon(t)}${s.title ? esc(s.title) : `${esc(t.name)}${tpl ? ' · ' + esc(tpl.name) : ''}`}</h2>
       <p class="muted">${s.title && tpl ? `${esc(tpl.name)} · ` : ''}${esc(when)}${s.note ? '<br>' + esc(s.note) : ''}</p>
       ${summary}
+      ${s.log?.endedAt && (s.strava || stravaKan()) ? '<div id="strava-stand"></div>' : ''}
       <p></p>
       <button type="button" class="btn primary block" id="start">${startLabel}</button>
       ${planRemoveButton(s)}
@@ -3337,6 +3388,15 @@ function openWorkoutSheet(s) {
     () => {},
   )
   sheet.querySelector('#start').onclick = () => startWorkout(s)
+  const stravaEl = sheet.querySelector('#strava-stand')
+  if (stravaEl)
+    laadStrava()
+      .then((m) => {
+        if (!stravaEl.isConnected) return
+        stravaEl.innerHTML = m.standHtml(s, esc)
+        stravaEl.querySelector('#strava-zet')?.addEventListener('click', () => m.openZetOpStrava(s, stravaCtx()))
+      })
+      .catch(() => {})
   koppelCoachStatus(s)
   sheet.querySelector('#edit').onclick = () => {
     closeSheet()
@@ -6189,6 +6249,23 @@ const unfinished = state.sessions.find((s) => s.log && !s.log.endedAt && Date.no
 if (unfinished) ui.active = unfinished.id
 const unfinishedRun = state.sessions.find((s) => s.runLog && !s.runLog.endedAt && Date.now() - s.runLog.startedAt < 3 * 3600e3)
 if (unfinishedRun) ui.run = unfinishedRun.id
+
+// Terug van Strava na het koppelen (#strava=ok of #strava=fout-…): naar Meer → Strava, met een melding.
+const stravaTerug = (location.hash.match(/[#&](strava=[a-z-]+)/) || [])[1]
+if (stravaTerug) {
+  history.replaceState(history.state, '', location.pathname + location.search)
+  ui.tab = 'meer'
+  ui.morePage = 'strava'
+  laadStrava()
+    .then((m) => m.verwerkTerugkeer(stravaTerug, stravaCtx()))
+    .then(() => ui.morePage === 'strava' && render())
+    .catch(() => {})
+} else if (accountIngelogd() && stravaCache() && Date.now() - (stravaCache().at || 0) > 86400e3) {
+  // Eens per dag nagaan of de koppeling er nog is (alleen als je Strava ooit hebt geopend).
+  laadStrava()
+    .then((m) => m.ververs())
+    .catch(() => {})
+}
 
 // Koppel-link voor een tweede apparaat van Voeding: meteen naar Voeding.
 if (/[#&]voeding=/.test(location.hash) && voedingTonen()) ui.tab = 'voeding'

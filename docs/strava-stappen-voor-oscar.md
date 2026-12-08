@@ -17,8 +17,10 @@ Vijf stappen, ±15 minuten. Doe stap 1 t/m 3 pas als de bouw-PR klaarstaat (zie 
 4. **PR samenvoegen.** De workflow `voeding-worker` test, zet de Worker neer en meldt de webhook aan bij Strava.
    - Controle: <https://tarapp-voeding.oscar-dillewaard.workers.dev/> toont "✅ Strava staat aan".
 5. **In Tarapp:** **Meer → Strava → Koppelen**, inloggen bij Strava en "Upload your activities" aangevinkt laten.
-   - Eerste test: zet de zichtbaarheid op **Alleen ik**, rond een gymtraining af en tik **Zet op Strava**. Kijk of
-     de sets en de spiergroepenkaart verschijnen. Zet de zichtbaarheid daarna terug.
+   - Eerste test: zet in de **Strava-app** de standaard-zichtbaarheid van activiteiten op **Alleen jij**
+     (Instellingen → Privacy). Strava's upload-API kent geen eigen zichtbaarheid; de keuze onder Meer → Strava
+     geldt alleen voor trainingen zonder gekoppelde oefeningen. Rond dan een gymtraining af en tik **Zet op
+     Strava**. Kijk of de sets en de spiergroepenkaart verschijnen. Zet de zichtbaarheid daarna terug.
    - Tara doet stap 5 op haar eigen telefoon.
 
 Ontkoppelen kan in Tarapp (**Meer → Strava**) of op Strava: Settings → My Apps → Tarapp → Revoke Access.

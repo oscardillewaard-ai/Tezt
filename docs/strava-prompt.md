@@ -161,7 +161,7 @@ Keuzes en afwijkingen van dit plan: zie `docs/strava-beslissingen.md`.
 - Normaliseren en matchen werkt, inclusief de standaardschema's.
 - Een oude log zonder `lib` wordt herkend.
 
-## 5. Fase 2: Strava-koppeling in de Worker (`proxy/voeding/strava.js`)
+## 5. Fase 2: Strava-koppeling in de Worker (`proxy/voeding/strava.js`) ✅ (gebouwd in v56)
 Routes (alles behalve `callback` en `webhook` alleen met `ingelogdeGebruiker`):
 
 | Route | Wat |
@@ -216,7 +216,7 @@ Routes (alles behalve `callback` en `webhook` alleen met `ingelogdeGebruiker`):
 - De webhook-challenge werkt, en een melding dat de koppeling is ingetrokken wist de tokens.
 - Zonder login: 401.
 
-## 6. Fase 3: "Zet op Strava" in Tarapp (`public/sportagenda/strava/`)
+## 6. Fase 3: "Zet op Strava" in Tarapp (`public/sportagenda/strava/`) ✅ (gebouwd in v56)
 **`kern.js`** (puur, getest) met `maakUpload(sessie, { bibliotheek, stravaMap, sjabloonNaam })`. Die geeft
 `{ bestand, naam, beschrijving, sportType, zonderCode: [namen] }` terug:
 - Alleen sets met `done === true`.
