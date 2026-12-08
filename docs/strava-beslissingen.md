@@ -35,6 +35,20 @@ Bij `docs/strava-prompt.md`. Nieuwste fase onderaan.
 - **De inhoud (80 oefeningen)** komt uit de standaardschema's, gangbare gym-oefeningen en knie-, hiel- en
   heupoefeningen die in Strava's lijst staan. healthbridge-data bevatte geen namen van losse oefeningen (alleen
   sessietitels).
+- **Alle Strava-oefeningen erin (op verzoek van Oscar).** De bibliotheek = de 80 eigen oefeningen + alle overige
+  Strava-codes (Engelse naam uit de code, bijv. "Single leg RDL knee drive"), samen 636.
+  - Synoniemen vallen weg: een code waarvan de naam al bij een andere oefening hoort (`BARBELL_SQUAT` naast "Squat",
+    `THRUSTERS` naast `THRUSTER`; 20 stuks). In de koppelkiezer van fase 3 blijven alle 656 codes kiesbaar.
+  - **Spiergroepen** (11): Borst, Rug, Schouders, Armen, Benen, Billen & heup, Kuiten & onderbeen, Core,
+    Conditie, Hele lichaam, Mobiliteit & warming-up. Per Strava-groep een spiergroep, met uitzonderingen per
+    oefening (`UITZONDERING` in `bibliotheek.js`, bijv. dips → Borst, muscle-ups → Rug).
+  - Eenheid voor Strava-oefeningen: seconden bij houdingen, dragen, stretches en cardiotoestellen (`OP_TIJD`),
+    anders herhalingen. Een gok op naam; in een schema pas je hem gewoon aan.
+  - `strava-codes.js` laadt daarom nu ook direct (±20 KB), vóór `bibliotheek.js`.
+- **Bladeren per spiergroep:** "📚 Bladeren per spiergroep" in het toevoegscherm en "📚 Uit de bibliotheek" in de
+  schema-editor. Inklapbare groepen, eerst "Jouw oefeningen" (eigen namen die niet in de bibliotheek staan), per
+  groep eerst de Nederlandse. Zoeken kijkt ook naar aliassen ("row" vindt Kabelroeien). De lijst wordt pas getekend
+  na een tik. In de schema-editor voegt elke tik een rij toe en blijft de lijst open.
 - **`strava-codes.js` is gegenereerd** met `node scripts/gen-strava-oefeningen.mjs` (op 8 december 2026: 656 codes,
   34 groepen). Opnieuw draaien als Strava de lijst uitbreidt. De test controleert dat elke code in de bibliotheek
   bestaat.

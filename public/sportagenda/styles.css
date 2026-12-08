@@ -3609,3 +3609,64 @@ body.is-dragging .toast {
   text-decoration: none;
   display: inline-block;
 }
+
+/* ---------- Oefeningenbibliotheek: bladeren per spiergroep ---------- */
+.ex-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.ex-picker {
+  margin: 10px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px;
+  background: var(--card);
+}
+.ex-picker-search {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.ex-group {
+  border-top: 1px solid var(--line);
+}
+.ex-group:first-of-type {
+  border-top: 0;
+}
+.ex-group summary {
+  padding: 10px 2px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ex-group summary .muted {
+  font-weight: 400;
+  margin-left: 4px;
+}
+.ex-group-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 0 10px;
+}
+.ex-pick {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 0.92em;
+  min-height: 36px;
+  text-align: left;
+}
+.ex-pick.nl {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.ex-pick:active {
+  background: var(--accent-soft);
+}
+.ex-pick[hidden],
+.ex-group[hidden] {
+  display: none;
+}

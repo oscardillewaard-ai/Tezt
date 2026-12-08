@@ -9,6 +9,7 @@ const SHELL = [
   'app.js',
   'plan5k.js',
   'profielen.js',
+  'oefeningen/strava-codes.js',
   'oefeningen/bibliotheek.js',
   'icons.js',
   'manifest.webmanifest',

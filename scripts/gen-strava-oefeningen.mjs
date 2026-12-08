@@ -47,8 +47,22 @@ const js = `'use strict'
 ;(() => {
   const groepen = ${JSON.stringify(groepen, null, 2).replace(/\n/g, '\n  ')}
   const alle = new Set(Object.values(groepen).flat())
-  // SEATED_CABLE_ROW -> "Seated cable row"
-  const label = (code) => code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, ' ')
+  // Leesbare Engelse naam: SEATED_CABLE_ROW -> "Seated cable row", SL_RDL_KNEE_DRIVE -> "Single leg RDL knee drive".
+  const WOORD = { DB: 'dumbbell', KB: 'kettlebell', SL: 'single leg', DL: 'double leg', EZ: 'EZ', GHD: 'GHD', RDL: 'RDL', RDLS: 'RDLs', JM: 'JM', ISO: 'iso' }
+  function label(code) {
+    const t = code
+      .replace(/_GENERIC$/, '')
+      .replace(/^SL_COPENHAGEN_PLANK$/, 'COPENHAGEN_PLANK_(SHORT_LEVER)')
+      .replace(/^LL_COPENHAGEN_PLANK$/, 'COPENHAGEN_PLANK_(LONG_LEVER)')
+      .replace(/(^|_)([ITYLW])_RAISE$/, '$1$2-RAISE')
+      .replace(/^T_BAR_/, 'T-BAR_')
+      .replace(/^V_UP$/, 'V-UP')
+      .replace(/^Z_PRESS$/, 'Z-PRESS')
+      .split('_')
+      .map((w) => WOORD[w] ?? (/^[ITYLW]-RAISE$/.test(w) ? w.charAt(0) + '-raise' : w.toLowerCase()))
+      .join(' ')
+    return t.charAt(0).toUpperCase() + t.slice(1)
+  }
   globalThis.TarappStravaCodes = Object.freeze({
     bron: ${JSON.stringify(BRON)},
     gelezen: ${JSON.stringify(gelezen)},

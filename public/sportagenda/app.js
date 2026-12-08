@@ -609,6 +609,7 @@ const CHANGELOG = [
     v: 55,
     items: [
       '📚 Oefeningen kiezen gaat sneller: begin te typen en Tarapp stelt oefeningen voor, ook je eigen. Zelf iets intypen kan gewoon',
+      '🗂️ Of blader door ruim 600 oefeningen per spiergroep, met zoeken. Werkt ook in je schema\'s',
       '🔁 "Vorige keer" herkent je oefening nu ook als je hem net anders schrijft, zoals Squats of Back squat',
     ],
   },
@@ -2548,6 +2549,57 @@ const exerciseDatalist = () =>
     .map((n) => `<option value="${esc(n)}"></option>`)
     .join('')}</datalist>`
 
+// Bladeren per spiergroep: je eigen oefeningen die niet in de bibliotheek staan, dan alle
+// bibliotheekoefeningen per groep (eerst de Nederlandse, dan de rest van Strava's lijst), met een zoekveld.
+// Pas getekend als iemand op Bladeren tikt (het zijn er ruim 600).
+function exercisePickerHtml() {
+  const own = exerciseNameOptions().filter((n) => !libExercise(n))
+  const groups = [...(own.length ? [{ id: 'eigen', naam: 'Jouw oefeningen', oefeningen: own.map((n) => ({ naam: n, eenheid: '' })) }] : []), ...(OEF?.perGroep() || [])]
+  return `
+    <div class="ex-picker">
+      <input type="search" class="ex-picker-search" placeholder="Zoek, bijv. row of kuit" aria-label="Zoek een oefening" autocomplete="off" />
+      ${groups
+        .map(
+          (g) => `
+        <details class="ex-group" data-group="${esc(g.id)}">
+          <summary>${esc(g.naam)} <span class="muted" data-total="${g.oefeningen.length}">${g.oefeningen.length}</span></summary>
+          <div class="ex-group-list">${g.oefeningen
+            .map((o) => `<button type="button" class="ex-pick${o.eigen ? ' nl' : ''}" data-name="${esc(o.naam)}" data-zoek="${esc([o.naam, ...(o.alias || [])].join('|'))}">${esc(o.naam)}${o.eenheid === 'sec' ? ' <span class="muted">⏱</span>' : ''}</button>`)
+            .join('')}</div>
+        </details>`,
+        )
+        .join('')}
+      <p class="muted ex-picker-empty" hidden>Niets gevonden. Typ de naam dan gewoon zelf in.</p>
+    </div>`
+}
+
+function wireExercisePicker(root, onPick) {
+  const norm = (s) => (OEF ? OEF.normaliseer(s) : String(s).toLowerCase())
+  const search = root.querySelector('.ex-picker-search')
+  search.addEventListener('input', () => {
+    const q = norm(search.value)
+    let any = false
+    for (const g of root.querySelectorAll('.ex-group')) {
+      let hits = 0
+      for (const b of g.querySelectorAll('.ex-pick')) {
+        const show = !q || b.dataset.zoek.split('|').some((n) => norm(n).includes(q))
+        b.hidden = !show
+        if (show) hits++
+      }
+      g.hidden = !hits
+      const count = g.querySelector('summary .muted')
+      count.textContent = q ? `${hits} van ${count.dataset.total}` : count.dataset.total
+      g.open = !!q && hits > 0 && hits <= 40
+      any ||= hits > 0
+    }
+    root.querySelector('.ex-picker-empty').hidden = any
+  })
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('.ex-pick')
+    if (b) onPick(b.dataset.name)
+  })
+}
+
 // De oefening met dezelfde naam (of dezelfde bibliotheekoefening) uit de meest recente afgeronde training.
 function previousExercise(name, sessionId) {
   const n = exerciseKey(name)
@@ -3042,6 +3094,8 @@ const workoutActions = {
         <h2>Oefening toevoegen</h2>
         <label class="field">Naam<input name="exName" list="ex-names" required autocomplete="off" placeholder="Begin te typen, bijv. Squat" /></label>
         ${exerciseDatalist()}
+        <button type="button" class="linkbtn" id="browse-ex">📚 Bladeren per spiergroep</button>
+        <div id="ex-picker-slot"></div>
         <div class="actions">
           <button type="button" class="btn" id="cancel">Annuleren</button>
           <button type="submit" class="btn primary">Toevoegen</button>
@@ -3050,14 +3104,27 @@ const workoutActions = {
       (fd) => {
         const name = String(fd.get('exName') || '').trim()
         if (!name) return false
-        const lib = libExercise(name)
-        activeLog().exercises.push(newLogExercise(name, null, { unit: lib?.eenheid }))
-        save()
-        render()
-        window.scrollTo(0, document.body.scrollHeight)
+        addExercise(name)
       },
     )
+    const addExercise = (name) => {
+      const lib = libExercise(name)
+      activeLog().exercises.push(newLogExercise(name, null, { unit: lib?.eenheid }))
+      save()
+      render()
+      window.scrollTo(0, document.body.scrollHeight)
+    }
     sheet.querySelector('#cancel').onclick = closeSheet
+    sheet.querySelector('#browse-ex').onclick = (e) => {
+      e.target.hidden = true
+      const slot = sheet.querySelector('#ex-picker-slot')
+      slot.innerHTML = exercisePickerHtml()
+      wireExercisePicker(slot, (name) => {
+        closeSheet()
+        addExercise(name)
+      })
+      slot.querySelector('.ex-picker-search').focus()
+    }
     sheet.querySelector('[name="exName"]').focus()
   },
   'wo-del-ex': (el) => {
@@ -5123,7 +5190,11 @@ function openTemplateSheet(tpl) {
       <label class="field">Notitie<textarea name="tplNote" rows="2" placeholder="Bijv. max 2 sets per oefening">${esc(t.note || '')}</textarea></label>
       <div id="ex-rows">${rows}</div>
       ${exerciseDatalist()}
-      <button type="button" class="linkbtn" id="add-ex">+ Oefening toevoegen</button>
+      <div class="ex-add-row">
+        <button type="button" class="linkbtn" id="add-ex">+ Oefening toevoegen</button>
+        <button type="button" class="linkbtn" id="browse-ex">📚 Uit de bibliotheek</button>
+      </div>
+      <div id="ex-picker-slot"></div>
       <div class="actions">
         ${isNew ? '' : '<button type="button" class="btn danger" id="del-tpl">Verwijderen</button>'}
         <button type="button" class="btn" id="cancel">Annuleren</button>
@@ -5146,6 +5217,23 @@ function openTemplateSheet(tpl) {
   sheet.querySelector('#add-ex').onclick = () => {
     rowsEl.insertAdjacentHTML('beforeend', exerciseRow())
     rowsEl.lastElementChild.querySelector('input').focus()
+  }
+  // Bladeren: elke tik voegt een rij toe (met de eenheid uit de bibliotheek); de lijst blijft open.
+  sheet.querySelector('#browse-ex').onclick = (e) => {
+    const slot = sheet.querySelector('#ex-picker-slot')
+    if (slot.innerHTML) {
+      slot.innerHTML = ''
+      return
+    }
+    slot.innerHTML = exercisePickerHtml()
+    wireExercisePicker(slot, (name) => {
+      const lib = libExercise(name)
+      const empty = [...rowsEl.querySelectorAll('.ex-edit')].find((r) => !r.querySelector('[name="name"]').value.trim())
+      if (empty) empty.remove()
+      rowsEl.insertAdjacentHTML('beforeend', exerciseRow({ id: uid(), name, sets: 3, reps: lib?.eenheid === 'sec' ? '30' : '10', weight: '', unit: lib?.eenheid || 'reps', superset: false }))
+      showToast(`${name} toegevoegd`)
+    })
+    e.target.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
   }
   rowsEl.addEventListener('click', (e) => {
     const row = e.target.closest('.ex-edit')

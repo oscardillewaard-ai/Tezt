@@ -24,9 +24,41 @@ test('bibliotheek: elke Strava-code bestaat, ids uniek, eenheden en groepen geld
     ids.add(o.id)
     assert.match(o.id, /^[a-z0-9-]+$/)
     assert.ok(['reps', 'sec'].includes(o.eenheid), o.id)
-    assert.ok(['borst', 'rug', 'schouders', 'armen', 'benen', 'billen', 'kuiten', 'core', 'conditie'].includes(o.groep), o.id)
+    assert.ok(O.GROEPEN.some((g) => g.id === o.groep), `${o.id}: onbekende groep ${o.groep}`)
   }
-  assert.ok(O.LIJST.length >= 50)
+  assert.equal(O.LIJST.filter((o) => o.eigen).length, 80)
+})
+
+test('bibliotheek: alle Strava-oefeningen zitten erin (op synoniemen na), per spiergroep', () => {
+  const inLijst = new Set(O.LIJST.map((o) => o.strava))
+  const alle = [...new Set(Object.values(C.groepen).flat())]
+  const weg = alle.filter((c) => !inLijst.has(c))
+  // Weggelaten codes zijn synoniemen: hun naam hoort al bij een andere oefening.
+  for (const c of weg) assert.ok(O.zoek(C.label(c)), `${c} ontbreekt zonder synoniem`)
+  assert.ok(weg.length <= 25, `${weg.length} codes weggelaten`)
+  assert.ok(O.LIJST.length > 600)
+  const groepen = O.perGroep()
+  assert.deepEqual(
+    groepen.map((g) => g.id),
+    O.GROEPEN.map((g) => g.id),
+  )
+  assert.equal(
+    groepen.reduce((n, g) => n + g.oefeningen.length, 0),
+    O.LIJST.length,
+  )
+  // Per groep eerst de eigen (Nederlandse) oefeningen.
+  const borst = groepen.find((g) => g.id === 'borst').oefeningen
+  assert.equal(borst[0].naam, 'Bankdrukken')
+  assert.ok(borst.findIndex((o) => !o.eigen) > borst.findLastIndex((o) => o.eigen))
+  // Steekproef: groep, naam en eenheid van Strava-oefeningen.
+  assert.equal(O.zoek('Seated cable row').id, 'kabelroeien') // alias van een eigen oefening
+  assert.equal(O.zoek('T-bar row').groep, 'rug')
+  assert.equal(O.zoek('Single leg RDL knee drive').strava, 'SL_RDL_KNEE_DRIVE')
+  assert.equal(O.zoek('Chest dip')?.groep ?? O.zoek('Weighted chest dip').groep, 'borst')
+  assert.equal(O.zoek('Pigeon pose').groep, 'mobiliteit')
+  assert.equal(O.zoek('Pigeon pose').eenheid, 'sec')
+  assert.equal(O.zoek('Plank shoulder tap').eenheid, 'reps')
+  assert.equal(O.zoek('Barbell power clean').groep, 'heel-lichaam')
 })
 
 test('bibliotheek: geen naam of alias wijst naar twee oefeningen', () => {
@@ -81,6 +113,9 @@ test('zoek: de standaardschema’s van Tarapp worden herkend, "Optrekken / lat p
   assert.equal(O.zoek('Romanian deadlift').id, 'roemeense-deadlift')
   assert.equal(O.zoek('plank').eenheid, 'sec')
   assert.equal(O.zoek('Heupblok'), null)
+  // Synoniemen uit Strava's lijst wijzen naar de eigen oefening.
+  assert.equal(O.zoek('Barbell squat').id, 'squat')
+  assert.equal(O.zoek('Thrusters').strava, 'THRUSTER')
 })
 
 test('sleutel: bibliotheekoefening of genormaliseerde naam', () => {
@@ -169,13 +204,77 @@ test('Tarapp: schema bewerken heeft suggesties en neemt de eenheid over', () => 
     const sheet = t.sheet()
     const naam = sheet.querySelector('.ex-edit [name="name"]')
     assert.equal(naam.getAttribute('list'), 'ex-names')
-    assert.ok(sheet.querySelectorAll('#ex-names option').length >= 50)
+    assert.ok(sheet.querySelectorAll('#ex-names option').length > 600)
     naam.value = 'Plank'
     naam.dispatchEvent(new t.w.Event('change', { bubbles: true }))
     assert.equal(sheet.querySelector('.ex-edit [name="unit"]').value, 'sec')
     naam.value = 'Bankdrukken'
     naam.dispatchEvent(new t.w.Event('change', { bubbles: true }))
     assert.equal(sheet.querySelector('.ex-edit [name="unit"]').value, 'reps')
+    assert.deepEqual(t.fouten, [])
+  } finally {
+    t.sluit()
+  }
+})
+
+test('Tarapp: bladeren per spiergroep tijdens een training, met zoeken', () => {
+  const t = laadTarapp({ nu: NU })
+  try {
+    metTrainingen(t)
+    t.run(`ui.active = 'nu'; render()`)
+    const doc = t.w.document
+    doc.querySelector('[data-action="wo-add-ex"]').click()
+    const sheet = t.sheet()
+    assert.equal(sheet.querySelector('.ex-picker'), null, 'pas tekenen na een tik')
+    sheet.querySelector('#browse-ex').click()
+    const groepen = [...sheet.querySelectorAll('.ex-group summary')].map((s) => s.textContent.replace(/\s+\d+$/, '').trim())
+    // Eerst je eigen oefeningen die niet in de bibliotheek staan, dan de spiergroepen.
+    assert.deepEqual(groepen, ['Jouw oefeningen', ...O.GROEPEN.map((g) => g.naam)])
+    const zoek = sheet.querySelector('.ex-picker-search')
+    zoek.value = 'spanish'
+    zoek.dispatchEvent(new t.w.Event('input'))
+    const zichtbaar = [...sheet.querySelectorAll('.ex-pick')].filter((b) => !b.hidden)
+    assert.deepEqual(zichtbaar.map((b) => b.dataset.name), ['Spanish squat'])
+    assert.ok(zichtbaar[0].closest('details').open)
+    // Zoeken kijkt ook naar aliassen: "row" vindt Kabelroeien (Seated cable row).
+    zoek.value = 'row'
+    zoek.dispatchEvent(new t.w.Event('input'))
+    const rug = sheet.querySelector('.ex-group[data-group="rug"]')
+    const rugHits = [...rug.querySelectorAll('.ex-pick')].filter((b) => !b.hidden).map((b) => b.dataset.name)
+    assert.deepEqual(rugHits.slice(0, 3), ['Kabelroeien', 'Roeien dumbbell', 'Roeien machine'])
+    assert.match(rug.querySelector('summary .muted').textContent, /^\d+ van \d+$/)
+    zoek.value = 'qqqq'
+    zoek.dispatchEvent(new t.w.Event('input'))
+    assert.equal(sheet.querySelector('.ex-picker-empty').hidden, false)
+    zoek.value = 'pigeon'
+    zoek.dispatchEvent(new t.w.Event('input'))
+    ;[...sheet.querySelectorAll('.ex-pick')].find((b) => b.dataset.name === 'Pigeon pose').click()
+    assert.equal(sheet.open, false)
+    const laatste = t.run(`state.sessions.find((s) => s.id === 'nu').log.exercises.at(-1)`)
+    assert.equal(laatste.name, 'Pigeon pose')
+    assert.equal(laatste.unit, 'sec')
+    assert.deepEqual(t.fouten, [])
+  } finally {
+    t.sluit()
+  }
+})
+
+test('Tarapp: schema vullen vanuit de bibliotheek, de lege rij verdwijnt', () => {
+  const t = laadTarapp({ nu: NU })
+  try {
+    t.run(`openTemplateSheet()`)
+    const sheet = t.sheet()
+    sheet.querySelector('#browse-ex').click()
+    const kies = (naam) => [...sheet.querySelectorAll('.ex-pick')].find((b) => b.dataset.name === naam).click()
+    kies('Squat')
+    kies('Copenhagen plank')
+    const rijen = [...sheet.querySelectorAll('.ex-edit')].map((r) => [r.querySelector('[name="name"]').value, r.querySelector('[name="unit"]').value, r.querySelector('[name="reps"]').value])
+    assert.deepEqual(JSON.parse(JSON.stringify(rijen)), [
+      ['Squat', 'reps', '10'],
+      ['Copenhagen plank', 'sec', '30'],
+    ])
+    sheet.querySelector('#browse-ex').click()
+    assert.equal(sheet.querySelector('.ex-picker'), null, 'tweede tik klapt de lijst dicht')
     assert.deepEqual(t.fouten, [])
   } finally {
     t.sluit()

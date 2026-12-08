@@ -105,9 +105,68 @@
     ['box-jumps', 'Box jumps', [], 'BOX_JUMP', 'reps', 'conditie'],
   ]
 
-  const LIJST = Object.freeze(
-    RIJEN.map(([id, naam, alias, strava, eenheid, groep]) => Object.freeze({ id, naam, alias: Object.freeze(alias), strava, eenheid, groep })),
+  // Spiergroepen, in de volgorde waarin Tarapp ze toont.
+  const GROEPEN = Object.freeze([
+    ['borst', 'Borst'],
+    ['rug', 'Rug'],
+    ['schouders', 'Schouders'],
+    ['armen', 'Armen'],
+    ['benen', 'Benen'],
+    ['billen', 'Billen & heup'],
+    ['kuiten', 'Kuiten & onderbeen'],
+    ['core', 'Core'],
+    ['conditie', 'Conditie'],
+    ['heel-lichaam', 'Hele lichaam'],
+    ['mobiliteit', 'Mobiliteit & warming-up'],
+  ].map(([id, naam]) => Object.freeze({ id, naam })))
+
+  // ---------- De rest van Strava's oefeningen (oefeningen/strava-codes.js) ----------
+  // Engelse naam uit de code. Spiergroep: per Strava-groep, met uitzonderingen per oefening.
+  const STRAVA_GROEP = {
+    'Bench Press': 'borst', 'Calf Raise': 'kuiten', Cardio: 'conditie', Carry: 'conditie', Chop: 'core', Core: 'core',
+    Curl: 'armen', Deadlift: 'rug', Flye: 'borst', 'Hip Raise': 'billen', 'Hip Stability': 'billen', 'Hip Swing': 'conditie',
+    Hyperextension: 'rug', 'Lateral Raise': 'schouders', 'Leg Curl': 'benen', 'Leg Raise': 'core', Lunge: 'benen',
+    'Olympic Lift': 'heel-lichaam', Plank: 'core', Plyo: 'conditie', 'Pull Up': 'rug', 'Push Up': 'borst', Row: 'rug',
+    'Shoulder Press': 'schouders', 'Shoulder Stability': 'schouders', Shrug: 'schouders', 'Sit Up': 'core', Squat: 'benen',
+    'Total Body': 'heel-lichaam', 'Triceps Extension': 'armen', 'Warm Up': 'mobiliteit', 'Hip Thrust': 'billen',
+    'Lower Leg': 'kuiten', 'Quad Extension': 'benen',
+  }
+  const UITZONDERING = {
+    CHEST_DIP: 'borst', ASSISTED_CHEST_DIP: 'borst', WEIGHTED_CHEST_DIP: 'borst', RING_DIP: 'borst',
+    MUSCLE_UP: 'rug', BAR_MUSCLE_UP: 'rug', RING_MUSCLE_UP: 'rug', ROPE_CLIMB: 'rug', GHD_BACK_EXTENSIONS: 'rug',
+    HANDSTAND_PUSH_UP: 'schouders', PIKE_PUSH_UP: 'schouders',
+    BANDED_HAMSTRING_CURL: 'benen', STEP_UPS: 'benen', KNEE_DRIVE: 'benen', STEP_DOWN: 'benen',
+    ROLL_DOWN: 'core', CAT_COW: 'mobiliteit', THRUSTER: 'heel-lichaam', THRUSTERS: 'heel-lichaam',
+    LANDMINE_SQUAT_AND_PRESS: 'heel-lichaam',
+  }
+  // Oefeningen op tijd (houdingen, dragen, stretches, cardiotoestellen); de rest telt herhalingen.
+  const OP_TIJD = /(HOLD|PLANK|WALL_SIT|DEAD_HANG|BAR_HOLDS|CARRY|FARMERS_WALK|OVERHEAD_WALK|STRETCH|POSE|JUMP_ROPE|ROWING_MACHINE|SKI_ERG|ASSAULT_BIKE|STAIRMASTER|^RUNNING$|BATTLE_ROPES)/
+  const GEEN_TIJD = /(PUSH_UP|SHOULDER_TAP|ARM_RAISE|TWIST|PULL_THROUGH|LEG_RAISE|HIP_FLEXION|JACKKNIFE)/
+
+  const eigen = RIJEN.map(([id, naam, alias, strava, eenheid, groep]) =>
+    Object.freeze({ id, naam, alias: Object.freeze(alias), strava, eenheid, groep, eigen: true }),
   )
+  const SC = globalThis.TarappStravaCodes
+  const stravaRest = []
+  if (SC) {
+    const bezet = new Set(eigen.map((o) => o.strava))
+    for (const [sgroep, codes] of Object.entries(SC.groepen))
+      for (const code of codes) {
+        if (bezet.has(code)) continue
+        bezet.add(code)
+        stravaRest.push(
+          Object.freeze({
+            id: `strava-${code.toLowerCase().replace(/_/g, '-')}`,
+            naam: SC.label(code),
+            alias: Object.freeze([]),
+            strava: code,
+            eenheid: OP_TIJD.test(code) && !GEEN_TIJD.test(code) ? 'sec' : 'reps',
+            groep: UITZONDERING[code] || STRAVA_GROEP[sgroep] || 'heel-lichaam',
+            eigen: false,
+          }),
+        )
+      }
+  }
 
   // Vergelijkingssleutel voor een naam: kleine letters, zonder accenten, leestekens en spaties, en per
   // woord zonder meervoud-s. Zo zijn "Push-ups", "push up" en "Pushups" hetzelfde, en "Squats" = "Squat".
@@ -124,8 +183,26 @@
       .join('')
   }
 
+  // Eerst de eigen oefeningen; een Strava-oefening waarvan de naam al bezet is (zoals BARBELL_SQUAT naast
+  // "Squat", of THRUSTERS naast THRUSTER) is een synoniem en komt niet in de lijst. In de koppelkiezer van
+  // de Strava-koppeling blijven alle codes wel te kiezen.
   const OP_SLEUTEL = new Map()
-  for (const o of LIJST) for (const n of [o.naam, ...o.alias]) OP_SLEUTEL.set(normaliseer(n), o)
+  const lijst = []
+  for (const o of [...eigen, ...stravaRest]) {
+    const sleutels = [o.naam, ...o.alias].map(normaliseer)
+    if (!o.eigen && OP_SLEUTEL.has(sleutels[0])) continue
+    for (const k of sleutels) if (!OP_SLEUTEL.has(k)) OP_SLEUTEL.set(k, o)
+    lijst.push(o)
+  }
+  const LIJST = Object.freeze(lijst)
+
+  /** Per spiergroep: eerst de eigen (Nederlandse) oefeningen, daarna de rest op alfabet. */
+  const perGroep = () =>
+    GROEPEN.map((g) => {
+      const os = LIJST.filter((o) => o.groep === g.id)
+      const abc = (a, b) => a.naam.localeCompare(b.naam, 'nl')
+      return { ...g, oefeningen: [...os.filter((o) => o.eigen).sort(abc), ...os.filter((o) => !o.eigen).sort(abc)] }
+    }).filter((g) => g.oefeningen.length)
 
   /** De bibliotheekoefening bij een naam (of alias), of null. */
   const zoek = (naam) => OP_SLEUTEL.get(normaliseer(naam)) || null
@@ -136,5 +213,5 @@
     return o ? `lib:${o.id}` : `naam:${normaliseer(naam)}`
   }
 
-  globalThis.TarappOefeningen = Object.freeze({ LIJST, normaliseer, zoek, sleutel })
+  globalThis.TarappOefeningen = Object.freeze({ LIJST, GROEPEN, perGroep, normaliseer, zoek, sleutel })
 })()
