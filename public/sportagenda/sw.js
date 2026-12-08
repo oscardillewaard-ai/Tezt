@@ -12,6 +12,8 @@ const SHELL = [
   'oefeningen/strava-codes.js',
   'oefeningen/bibliotheek.js',
   'oefeningen/spieren.js',
+  'oefeningen/lichaam.js',
+  'oefeningen/fotos.js',
   'icons.js',
   'manifest.webmanifest',
   'icons/icon-192.png',

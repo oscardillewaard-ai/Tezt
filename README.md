@@ -106,10 +106,16 @@ komen terug en worden afgevinkt. Staat intervals.icu geen browserverbindingen
 toe (CORS), dan kan `proxy/intervals-cors-worker.js` als Cloudflare Worker
 worden neergezet en als tussenstation worden ingevuld.
 
-Oefeningenbibliotheek: `public/sportagenda/oefeningen/bibliotheek.js` (Nederlandse naam, aliassen, Strava-code,
-eenheid) geeft suggesties bij het toevoegen van oefeningen en laat "vorige keer" dezelfde oefening onder een andere
-naam herkennen. De Strava-codes in `oefeningen/strava-codes.js` maak je opnieuw met
+Oefeningenbibliotheek: `public/sportagenda/oefeningen/bibliotheek.js` bevat alleen Strava's oefeningen (id =
+Strava-code, Strava's naam, met Nederlandse zoekwoorden). Het geeft suggesties bij het toevoegen van oefeningen en laat
+"vorige keer" dezelfde oefening onder een andere naam herkennen. Eigen namen koppel je in de schema-editor
+(`state.settings.stravaMap`). De Strava-codes in `oefeningen/strava-codes.js` maak je opnieuw met
 `node scripts/gen-strava-oefeningen.mjs`. Plan voor de Strava-koppeling: `docs/strava-prompt.md`.
+
+Spieren en plaatjes: `oefeningen/spieren.js` (spieren per oefening, `node scripts/gen-oefening-spieren.mjs`),
+`oefeningen/lichaam.js` (eigen SVG-spierenkaart) en voorbeeldfoto's in `oefeningen/fotos/`
+(`node scripts/gen-oefening-fotos.mjs`, bron in `fotos/BRON.md`; niet in de precache). Keuzes:
+`docs/oefening-plaatjes-beslissingen.md`.
 
 Iconen opnieuw genereren: `node scripts/gen-sportagenda-icons.mjs`.
 

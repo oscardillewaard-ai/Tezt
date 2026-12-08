@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import '../../public/sportagenda/oefeningen/strava-codes.js'
 import '../../public/sportagenda/oefeningen/bibliotheek.js'
 import '../../public/sportagenda/oefeningen/spieren.js'
+import '../../public/sportagenda/oefeningen/lichaam.js'
+import '../../public/sportagenda/oefeningen/fotos.js'
+import { existsSync } from 'node:fs'
 import { laadTarapp } from '../coach/tarapp-dom.mjs'
 
 const O = globalThis.TarappOefeningen
@@ -368,6 +371,64 @@ test("Tarapp: Schema's-tab plant een schema in, plannen staan onder Meer", () =>
     doc.querySelector('[data-action="goto-plannen"]').click()
     assert.ok(doc.querySelector('[data-action="plan-new"]'))
     assert.ok(doc.querySelector('[data-action="block-load"]'))
+    assert.deepEqual(t.fouten, [])
+  } finally {
+    t.sluit()
+  }
+})
+
+test('spierenkaart: elke spier heeft een vorm; primair en secundair krijgen hun klasse', () => {
+  const L = globalThis.TarappLichaam
+  assert.deepEqual([...L.SPIER_IDS].sort(), S.SPIEREN.map((m) => m.id).sort())
+  const svg = L.spierenkaart(O.opCode('BARBELL_BENCH_PRESS'))
+  for (const id of L.SPIER_IDS) assert.match(svg, new RegExp(`data-spier="${id}"`), id)
+  assert.match(svg, /data-spier="borst" class="p"/)
+  assert.match(svg, /data-spier="triceps" class="s"/)
+  assert.match(svg, /data-spier="quadriceps" class=""/)
+  assert.match(svg, /aria-label="Spierenkaart: vooral borst"/)
+})
+
+test("foto's: elke code in fotos.js heeft twee webp's en hoort bij een oefening", () => {
+  const F = globalThis.TarappFotos
+  assert.ok(F.aantal > 100)
+  for (const code of Object.keys(S.bron).filter((c) => F.has(c))) {
+    assert.ok(O.opCode(code), code)
+    for (const k of [0, 1]) assert.ok(existsSync(new URL(`../../public/sportagenda/oefeningen/fotos/${code}-${k}.webp`, import.meta.url)), `${code}-${k}.webp`)
+  }
+})
+
+test('Tarapp: detailscherm met spieren vanuit de training, de bladerlijst en de schema-editor', () => {
+  const t = laadTarapp({ nu: NU })
+  try {
+    metTrainingen(t)
+    t.run(`ui.active = 'nu'; render()`)
+    const doc = t.w.document
+    doc.querySelector('[data-action="wo-info"][data-ex="0"]').click()
+    let sheet = t.sheet()
+    assert.ok(sheet.open)
+    assert.match(sheet.textContent, /Barbell back squat/)
+    assert.match(sheet.textContent, /Vooral: .*voorkant dij/)
+    assert.ok(sheet.querySelector('.spierenkaart [data-spier="quadriceps"].p'))
+    // Back squat is een andere Strava-oefening dan de Squats van vorige week: geen "vorige keer".
+    assert.doesNotMatch(sheet.textContent, /Vorige keer/)
+    sheet.querySelector('form').requestSubmit()
+    assert.equal(sheet.open, false)
+    // Bladerlijst: lang indrukken toont de details met "Kies deze oefening".
+    doc.querySelector('[data-action="wo-add-ex"]').click()
+    sheet = t.sheet()
+    sheet.querySelector('#browse-ex').click()
+    const knop = [...sheet.querySelectorAll('.ex-pick')].find((b) => b.dataset.code === 'PLANK_GENERIC')
+    knop.dispatchEvent(new t.w.MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    assert.ok(sheet.querySelector('.ex-pick-detail .spierenkaart'))
+    assert.ok(sheet.open, 'lang indrukken kiest nog niet')
+    sheet.querySelector('.ex-pick-kies').click()
+    assert.equal(t.run(`state.sessions.find((s) => s.id === 'nu').log.exercises.at(-1).name`), 'Plank')
+    // Schema-editor: in het formulier, zonder nieuw venster.
+    t.run(`openTemplateSheet({ id: 'x', name: 'X', exercises: [{ id: 'e', name: 'Bankdrukken', sets: 3, reps: '8', weight: '', unit: 'reps' }] })`)
+    sheet = t.sheet()
+    sheet.querySelector('.ex-detail').click()
+    assert.match(sheet.querySelector('.ex-link-slot').textContent, /Vooral: borst/)
+    assert.ok(sheet.querySelector('[name="tplName"]'), 'formulier blijft staan')
     assert.deepEqual(t.fouten, [])
   } finally {
     t.sluit()

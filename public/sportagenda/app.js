@@ -189,6 +189,13 @@ const ICON_EMOJI = {
   hardlopen: '🏃', klimmen: '⛰️', vink: '✅', herhaal: '🔁', horloge: '⌚',
   druppel: '🩸', weegschaal: '⚖️', voeding: '🍎', coach: '📋',
 }
+// Kleine gekleurde icoontjes in kopjes, knoppen en labels (eerst emoji). Met "Emoji in plaats van icoontjes" weer emoji.
+const UI_EMOJI = {
+  schemas: '📋', hardlopen: '🏃', doos: '📥', link: '🔗', bubbel: '💬', wedstrijd: '🏁', timer: '⏱️', boek: '📚', agenda: '📅',
+  herhaal: '🔁', horloge: '⌚', kracht: '💪', prullenbak: '🗑️', letop: '⚠️', been: '🦵', 'stip-geel': '🟡', 'stip-rood': '🔴',
+}
+const uico = (name) =>
+  emojiGekozen() ? `${UI_EMOJI[name]} ` : `<span class="ui-ico ui-${name}">${svgIcon(name.startsWith('stip') ? 'stip' : name)}</span>`
 const iconOrEmoji = (name, cls = '') =>
   emojiGekozen() && ICON_EMOJI[name] ? `<span class="emo-ico ${cls}">${ICON_EMOJI[name]}</span>` : svgIcon(name, cls)
 function renderTabIcons() {
@@ -611,6 +618,9 @@ const CHANGELOG = [
       '🏅 De oefeningenlijst is nu precies die van Strava, met Strava\'s namen. Zoeken op de Nederlandse naam werkt nog steeds: "Bankdrukken" vindt Barbell bench press',
       '🔗 In je schema\'s zie je per oefening bij welke Strava-oefening hij hoort. Herkent Tarapp hem niet, tik dan op "Kies de Strava-oefening". Je eigen naam blijft gewoon staan',
       '🗂️ Schema\'s is opgeruimd: je schema\'s bovenaan, met 📅 Plannen om er een in je agenda te zetten. Lopende blokken zijn ingeklapt. Terug naar 5 km en Trainingsblok laden staan nu onder Meer › Trainingsplannen',
+      '💪 Tik op een oefening in je training (of op ⓘ spieren in je schema) en zie welke spieren hij traint, met voorbeeldfoto\'s. In de lijst met alle oefeningen: lang indrukken',
+      '🏋️ Je training ziet er rustiger uit: bovenin tijd, volume en sets, en de knoppen om te verplaatsen of te verwijderen zitten achter ⋯',
+      '🎨 Eigen gekleurde icoontjes in plaats van emoji, en de activiteiten hebben duidelijker verschillende kleuren',
     ],
   },
   {
@@ -989,7 +999,7 @@ function renderWeek() {
     <div class="compliment">💛 ${esc(dailyCompliment())}</div>
     ${(() => {
       const bw = blockWeekAt(ws)
-      return bw ? `<div class="block-week">📋 ${esc(blockWeekText(bw.week))}</div>` : ''
+      return bw ? `<div class="block-week">${uico('schemas')}${esc(blockWeekText(bw.week))}</div>` : ''
     })()}
     <div class="wsummary">
       <span><strong>${done.length}/${list.length}</strong> gedaan · ${fmtMinutes(doneMin)}</span>
@@ -1255,7 +1265,7 @@ function sessionRow(s) {
   // Herhalen en horloge als klein icoon vooraan de regel.
   const flags = (seriesOf(s) ? iconOrEmoji('herhaal', 'mini') : '') + (s.icuId ? iconOrEmoji('horloge', 'mini') : '')
   const shin = Number.isInteger(s.shin)
-    ? ` <span class="shin-badge ${shinClass(s.shin)}" title="${painLabel(s)} ${s.shin}/10">🦵${s.shin}</span>`
+    ? ` <span class="shin-badge ${shinClass(s.shin)}" title="${painLabel(s)} ${s.shin}/10">${uico('been')}${s.shin}</span>`
     : ''
   // Bij plan- en bloktrainingen zegt de notitie meer dan de schemanaam.
   const meta = [
@@ -1820,7 +1830,7 @@ function renderSchemas() {
           <div class="s-title">${esc(t.name)}</div>
           <div class="s-meta">${t.exercises.length} oefeningen · ${esc(t.exercises.map((e) => (e.superset ? '+ ' : '') + e.name).join(', ').replaceAll(', + ', ' + '))}</div>
         </button>
-        <button type="button" class="btn tpl-plan" data-action="template-plan" data-id="${t.id}" aria-label="${esc(t.name)} in je agenda zetten">📅 Plannen</button>
+        <button type="button" class="btn tpl-plan" data-action="template-plan" data-id="${t.id}" aria-label="${esc(t.name)} in je agenda zetten">${uico('agenda')}Plannen</button>
       </div>`,
     )
     .join('')
@@ -1861,7 +1871,7 @@ const MORE_PAGES = {
     render: () => `
       ${renderPlanCard()}
       <section class="card">
-        <h2>📥 Trainingsblok laden</h2>
+        <h2>${uico('doos')}Trainingsblok laden</h2>
         <p class="muted">Heb je een weekschema met krachtschema's als JSON-bestand? Laad het in, dan zet Tarapp alles in je agenda.</p>
         <button class="btn block" data-action="block-load">Trainingsblok laden</button>
       </section>`,
@@ -2309,7 +2319,7 @@ function renderDataCard() {
     ui.persisted === true
       ? '<p class="muted">✅ Je telefoon ruimt deze gegevens niet zomaar op.</p>'
       : ui.persisted === false
-        ? '<p class="muted">⚠️ Je telefoon kan deze gegevens opruimen als hij vol raakt. Zet Tarapp op je beginscherm en maak af en toe een back-up.</p>'
+        ? '<p class="muted">' + uico('letop') + 'Je telefoon kan deze gegevens opruimen als hij vol raakt. Zet Tarapp op je beginscherm en maak af en toe een back-up.</p>'
         : ''
   return `
     <section class="card">
@@ -2431,7 +2441,7 @@ function openSessionSheet(session, date, preset = {}) {
         </label>
       </div>
       <div id="run-field" ${isRunType(s.typeId) ? '' : 'hidden'}>
-        <div class="field">🏃 Intervallen <span class="muted">(leeg laten = geen)</span></div>
+        <div class="field">${uico('hardlopen')}Intervallen <span class="muted">(leeg laten = geen)</span></div>
         ${s.run && !sr ? `<p class="muted">Uit je plan: <strong>${esc(s.run.label)}</strong>. Vul hieronder iets in om dit te vervangen.</p>` : ''}
         <div class="run-grid">
           <label>Herhalingen<input name="runReps" inputmode="numeric" value="${sr ? sr.reps : ''}" placeholder="5" /></label>
@@ -2441,7 +2451,7 @@ function openSessionSheet(session, date, preset = {}) {
         <label class="ss-toggle"><input type="checkbox" name="runWarm" ${!s.run || s.run.warmup ? 'checked' : ''} /> 5 min wandelen vooraf en achteraf</label>
       </div>
       <label class="ss-toggle repeat-toggle">
-        <input type="checkbox" name="weekly" ${!isNew && seriesOf(session) ? 'checked' : ''} /> 🔁 Elke week herhalen
+        <input type="checkbox" name="weekly" ${!isNew && seriesOf(session) ? 'checked' : ''} /> ${uico('herhaal')}Elke week herhalen
       </label>
       <label class="field" id="shin-field" ${tracksShin(s.typeId) ? '' : 'hidden'}>${painLabel(s)} (0–10)
         <select name="shin">
@@ -2563,8 +2573,46 @@ function stravaLinkHtml(name) {
   if (!OEF || !String(name ?? '').trim()) return ''
   const o = libExercise(name)
   return o
-    ? `<span class="muted">Strava: ${esc(o.naam)}</span> <button type="button" class="linkbtn ex-link">wijzig</button>`
-    : '<button type="button" class="linkbtn ex-link">🔗 Kies de Strava-oefening</button>'
+    ? `<span class="muted">Strava: ${esc(o.naam)}</span> <button type="button" class="linkbtn ex-link">wijzig</button> · <button type="button" class="linkbtn ex-detail">ⓘ spieren</button>`
+    : '<button type="button" class="linkbtn ex-link">' + uico('link') + 'Kies de Strava-oefening</button>'
+}
+
+// ---------- Oefening-detail: spierenkaart en voorbeeldfoto's (oefeningen/lichaam.js, spieren.js) ----------
+
+const SPIER_NAAM = Object.fromEntries((globalThis.TarappSpieren?.SPIEREN || []).map((m) => [m.id, m.naam]))
+const spierLijst = (ids) => ids.map((id) => SPIER_NAAM[id] || id).join(', ')
+
+/** Naam, spiergroep, spierenkaart, legenda, foto's en "vorige keer" van een oefening. `naam` mag ook je eigen naam zijn. */
+function oefeningDetailHtml(naam, { sessionId = null } = {}) {
+  const o = libExercise(naam) || (OEF && OEF.LIJST.find((x) => x.naam === naam)) || null
+  if (!o) return `<div class="oef-detail"><p class="muted">"${esc(naam)}" is nog niet gekoppeld aan een Strava-oefening, dus Tarapp weet niet welke spieren hij traint. Koppel hem in je schema met "Kies de Strava-oefening".</p></div>`
+  const [prim = [], sec = []] = globalThis.TarappSpieren?.per?.[o.id] || []
+  const groep = OEF.GROEPEN.find((g) => g.id === o.groep)?.naam || ''
+  const prev = previousExercise(naam, sessionId)
+  const fotos = globalThis.TarappFotos?.has(o.id)
+    ? `<div class="oef-fotos">${[0, 1].map((k) => `<img src="oefeningen/fotos/${o.id}-${k}.webp" alt="${esc(o.naam)}, ${k ? 'eindpositie' : 'beginpositie'}" loading="lazy" width="480" height="320" onerror="this.remove()" />`).join('')}</div>`
+    : ''
+  return `
+    <div class="oef-detail">
+      <div class="oef-detail-kop">
+        <strong>${esc(o.naam)}</strong>
+        <span class="muted">${[o.ook, groep, o.eenheid === 'sec' ? 'op tijd' : 'herhalingen'].filter(Boolean).map(esc).join(' · ')}</span>
+      </div>
+      ${fotos}
+      ${globalThis.TarappLichaam ? globalThis.TarappLichaam.spierenkaart(o) : ''}
+      <p class="oef-legenda">${prim.length ? `<span class="dot p"></span>Vooral: ${esc(spierLijst(prim))}` : ''}${sec.length ? `<br><span class="dot s"></span>Ook: ${esc(spierLijst(sec))}` : ''}</p>
+      ${prev ? `<p class="muted">Vorige keer: ${prev.sets.map((x) => esc(fmtSet(x, prev.unit))).join(' · ')}</p>` : ''}
+    </div>`
+}
+
+function openOefeningDetail(naam, sessionId = null) {
+  openSheet(
+    `<form method="dialog" class="oef-sheet">
+      ${oefeningDetailHtml(naam, { sessionId })}
+      <div class="actions"><button type="submit" class="btn primary">Sluiten</button></div>
+    </form>`,
+    () => {},
+  )
 }
 
 // Namen voor de suggestielijst: eerst je eigen oefeningen (schema's en logs, ook die niet in de
@@ -2635,9 +2683,33 @@ function wireExercisePicker(root, onPick) {
     }
     root.querySelector('.ex-picker-empty').hidden = any
   })
+  // Lang indrukken (of rechts klikken): de details onder de oefening, met "Kies deze oefening".
+  let timer = null
+  let lang = false
+  const toonDetail = (b) => {
+    root.querySelector('.ex-pick-detail')?.remove()
+    b.insertAdjacentHTML('afterend', `<div class="ex-pick-detail">${oefeningDetailHtml(b.dataset.name)}<button type="button" class="btn primary block ex-pick-kies">Kies deze oefening</button></div>`)
+    root.querySelector('.ex-pick-kies').onclick = () => onPick(b.dataset.name, b.dataset.code || null)
+  }
+  root.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.ex-pick')
+    lang = false
+    clearTimeout(timer)
+    if (b) timer = setTimeout(() => ((lang = true), toonDetail(b)), 500)
+  })
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'scroll']) root.addEventListener(t, () => clearTimeout(timer), true)
+  root.addEventListener('contextmenu', (e) => {
+    const b = e.target.closest('.ex-pick')
+    if (!b) return
+    e.preventDefault()
+    lang = true
+    toonDetail(b)
+  })
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.ex-pick')
-    if (b) onPick(b.dataset.name, b.dataset.code || null)
+    if (!b) return
+    if (lang) return void (lang = false)
+    onPick(b.dataset.name, b.dataset.code || null)
   })
 }
 
@@ -2863,6 +2935,8 @@ function renderWorkout(s) {
   title.textContent = tpl ? tpl.name : t.name
   const doneSets = log.exercises.reduce((n, e) => n + e.sets.filter((x) => x.done).length, 0)
   const allSets = log.exercises.reduce((n, e) => n + e.sets.length, 0)
+  // Volume zoals Hevy en Strava: kg × herhalingen van de afgevinkte sets.
+  const volume = log.exercises.reduce((n, e) => (e.unit === 'sec' ? n : n + e.sets.filter((x) => x.done).reduce((m, x) => m + (parseNum(x.kg) || 0) * (parseInt(x.reps) || 0), 0)), 0)
 
   // Letters voor supersets (A, B, ...) in volgorde van voorkomen.
   const ssLetter = {}
@@ -2877,7 +2951,7 @@ function renderWorkout(s) {
       const b = supersetBounds(log.exercises, i)
       const inSS = b.end > b.start
       const ssLabel = inSS
-        ? `<div class="ss-label">🔗 Superset ${ssLetter[b.start]} · ${i - b.start + 1}/${b.end - b.start + 1}</div>`
+        ? `<div class="ss-label">${uico('link')}Superset ${ssLetter[b.start]} · ${i - b.start + 1}/${b.end - b.start + 1}</div>`
         : ''
       const isSec = ex.unit === 'sec'
       const prevEx = previousExercise(ex.name, s.id)
@@ -2902,7 +2976,7 @@ function renderWorkout(s) {
             <input data-field="reps" inputmode="numeric" enterkeyhint="done" value="${esc(st.reps)}" placeholder="${esc(phReps)}" aria-label="Set ${j + 1} ${isSec ? 'seconden' : 'herhalingen'}" />
             <button type="button" class="check" data-action="wo-set" aria-label="Set ${j + 1} afvinken">${st.done ? CHECK_ICON : ''}</button>
           </div>
-          ${st.note ? `<div class="set-note">💬 ${esc(st.note)}</div>` : ''}
+          ${st.note ? `<div class="set-note">${uico('bubbel')}${esc(st.note)}</div>` : ''}
           ${prev[j]?.note ? `<div class="set-note prev">Vorige keer: ${esc(prev[j].note)}</div>` : ''}`
         })
         .join('')
@@ -2911,18 +2985,24 @@ function renderWorkout(s) {
         <section class="card wo-ex ${inSS ? 'ss' : ''} ${inSS && i > b.start ? 'ss-cont' : ''} ${inSS && i < b.end ? 'ss-mid' : ''}" data-wo-ex="${i}">
           ${ssLabel}
           <div class="wo-ex-head">
-            <h3>${esc(ex.name)}</h3>
-            <div class="mini-btns">
-              ${i > 0 ? `<button type="button" class="mini" data-action="wo-move" data-ex="${i}" data-dir="-1" aria-label="Omhoog">▲</button>` : ''}
-              ${i < log.exercises.length - 1 ? `<button type="button" class="mini" data-action="wo-move" data-ex="${i}" data-dir="1" aria-label="Omlaag">▼</button>` : ''}
-              ${i > 0 ? `<button type="button" class="mini ${ex.superset ? 'on' : ''}" data-action="wo-ss" data-ex="${i}" aria-label="Superset met vorige oefening">🔗</button>` : ''}
-              <button type="button" class="mini del" data-action="wo-del-ex" data-ex="${i}" aria-label="${esc(ex.name)} verwijderen">✕</button>
-            </div>
+            <h3><button type="button" class="wo-ex-name" data-action="wo-info" data-ex="${i}" aria-label="${esc(ex.name)}: spieren en uitleg">${esc(ex.name)} <span class="info-i" aria-hidden="true">i</span></button></h3>
+            <details class="wo-menu">
+              <summary aria-label="Meer opties voor ${esc(ex.name)}">⋯</summary>
+              <div class="wo-menu-pop" role="menu">
+                ${i > 0 ? `<button type="button" role="menuitem" data-action="wo-move" data-ex="${i}" data-dir="-1">▲ Omhoog</button>` : ''}
+                ${i < log.exercises.length - 1 ? `<button type="button" role="menuitem" data-action="wo-move" data-ex="${i}" data-dir="1">▼ Omlaag</button>` : ''}
+                ${i > 0 ? `<button type="button" role="menuitem" data-action="wo-ss" data-ex="${i}">${uico('link')}${ex.superset ? 'Superset loskoppelen' : 'Superset met vorige'}</button>` : ''}
+                <button type="button" role="menuitem" data-action="wo-unit" data-ex="${i}">⇄ ${isSec ? 'Herhalingen' : 'Seconden'} in plaats van ${isSec ? 'seconden' : 'herhalingen'}</button>
+                <button type="button" role="menuitem" class="danger-text" data-action="wo-del-ex" data-ex="${i}">✕ Oefening verwijderen</button>
+              </div>
+            </details>
           </div>
-          ${target ? `<div class="muted">${target}</div>` : ''}
-          ${ex.info ? `<div class="muted ex-info-text">${esc(ex.info)}</div>` : ''}
-          ${prevEx?.note ? `<div class="muted">Vorige keer: ${esc(prevEx.note)}</div>` : ''}
-          <input class="ex-note" data-field="note" data-ex="${i}" value="${esc(ex.note)}" placeholder="Opmerking (bijv. rode band, smalle grip)" aria-label="Opmerking bij ${esc(ex.name)}" />
+          ${target || ex.info ? `<div class="wo-meta">${[target, ex.info && esc(ex.info)].filter(Boolean).join(' · ')}</div>` : ''}
+          ${prevEx?.note ? `<div class="wo-meta">Vorige keer: ${esc(prevEx.note)}</div>` : ''}
+          <details class="wo-note" ${ex.note ? 'open' : ''}>
+            <summary>${uico('bubbel')}${ex.note ? 'Opmerking' : 'Opmerking toevoegen'}</summary>
+            <input class="ex-note" data-field="note" data-ex="${i}" value="${esc(ex.note)}" placeholder="Bijv. rode band, smalle grip" aria-label="Opmerking bij ${esc(ex.name)}" />
+          </details>
           <div class="set-row set-head"><span>Set</span><span>Vorige</span><span>kg</span><button type="button" class="unit-btn" data-action="wo-unit" data-ex="${i}" aria-label="Wissel tussen herhalingen en seconden">${unitLabel(ex.unit)} ⇄</button><span></span></div>
           ${rows}
           <div class="wo-set-actions">
@@ -2936,26 +3016,27 @@ function renderWorkout(s) {
   return `
     <div class="wo-head">
       <button class="iconbtn" data-action="wo-back" aria-label="Terug naar agenda">‹</button>
-      <div class="label">
-        <strong id="wo-timer">${fmtClock(workoutElapsed(log))}</strong>
-        <span class="muted">${doneSets}/${allSets} sets${log.endedAt ? ' · afgerond' : ''}</span>
+      <div class="wo-stats">
+        <div><small>Tijd</small><strong id="wo-timer">${fmtClock(workoutElapsed(log))}</strong></div>
+        <div><small>Volume</small><strong>${fmtNum(Math.round(volume))} kg</strong></div>
+        <div><small>Sets</small><strong>${doneSets}/${allSets}</strong></div>
       </div>
       <button class="btn primary" data-action="wo-finish">${log.endedAt ? 'Opslaan' : 'Afronden'}</button>
     </div>
+    <div class="progress wo-progress" aria-hidden="true"><div style="width:${allSets ? Math.round((doneSets / allSets) * 100) : 0}%"></div></div>
     ${
       restsAfterSets(s)
         ? `<div class="rest-setting">
-      <span>⏱ Rust na elke set</span>
+      <span>${uico('timer')}Rust na elke set</span>
       <button type="button" class="iconbtn" data-action="wo-rest" data-delta="-15" aria-label="15 seconden korter">−</button>
       <strong>${fmtClock(restSeconds() * 1000)}</strong>
       <button type="button" class="iconbtn" data-action="wo-rest" data-delta="15" aria-label="15 seconden langer">+</button>
     </div>`
         : '<p class="muted hint">Doorlopend, zonder rusttimer tussen de onderdelen.</p>'
     }
-    ${exercises ? '<p class="muted hint">Tik op een setnummer voor een opmerking bij die set.</p>' + exercises : '<p class="muted">Nog geen oefeningen. Voeg er hieronder een toe.</p>'}
+    ${exercises || '<p class="muted">Nog geen oefeningen. Voeg er hieronder een toe.</p>'}
     <button class="btn block" data-action="wo-add-ex">+ Oefening toevoegen</button>
-    <p></p>
-    <button class="btn danger block" data-action="wo-discard">${log.endedAt ? 'Log wissen' : 'Training annuleren'}</button>
+    <button class="linkbtn wo-discard" data-action="wo-discard">${log.endedAt ? 'Log wissen' : 'Training annuleren'}</button>
     <div class="rest-bar hold-bar" id="hold-bar" hidden>
       <span></span>
       <strong></strong>
@@ -3077,6 +3158,7 @@ const workoutActions = {
     render()
     view.querySelector(`[data-wo-ex="${j}"]`)?.scrollIntoView({ block: 'nearest' })
   },
+  'wo-info': (el) => openOefeningDetail(activeLog().exercises[el.dataset.ex].name, ui.active),
   'wo-ss': (el) => {
     const ex = activeLog().exercises[el.dataset.ex]
     ex.superset = !ex.superset
@@ -3135,7 +3217,7 @@ const workoutActions = {
         <h2>Oefening toevoegen</h2>
         <label class="field">Naam<input name="exName" list="ex-names" required autocomplete="off" placeholder="Begin te typen, bijv. Squat" /></label>
         ${exerciseDatalist()}
-        <button type="button" class="linkbtn" id="browse-ex">📚 Bladeren per spiergroep</button>
+        <button type="button" class="linkbtn" id="browse-ex">${uico('boek')}Bladeren per spiergroep</button>
         <div id="ex-picker-slot"></div>
         <div class="actions">
           <button type="button" class="btn" id="cancel">Annuleren</button>
@@ -3228,11 +3310,11 @@ function openWorkoutSheet(s) {
     if (volume) summary += `<p class="muted">Totaal volume: ${Math.round(volume).toLocaleString('nl-NL')} kg</p>`
   } else if (tpl) {
     summary =
-      (tpl.note ? `<p class="tpl-note">💬 ${esc(tpl.note)}</p>` : '') +
+      (tpl.note ? `<p class="tpl-note">${uico('bubbel')}${esc(tpl.note)}</p>` : '') +
       tpl.exercises
         .map(
           (e) =>
-            `${e.section ? `<div class="ex-section small">${esc(e.section)}</div>` : ''}<div class="ex"><span class="grow">${e.superset ? '🔗 ' : ''}${esc(e.name)}<br><span class="muted">${String(e.reps ?? '').trim() ? `${esc(e.sets)} × ${e.unit === 'sec' ? esc(secText(e.reps)) : esc(e.reps)}` : `${esc(e.sets)} ${Number(e.sets) === 1 ? 'set' : 'sets'}`}${e.weight ? ' · ' + esc(e.weight) + ' kg' : ''}${e.info ? ' · ' + esc(e.info) : ''}</span></span></div>`,
+            `${e.section ? `<div class="ex-section small">${esc(e.section)}</div>` : ''}<div class="ex"><span class="grow">${e.superset ? uico('link') : ''}${esc(e.name)}<br><span class="muted">${String(e.reps ?? '').trim() ? `${esc(e.sets)} × ${e.unit === 'sec' ? esc(secText(e.reps)) : esc(e.reps)}` : `${esc(e.sets)} ${Number(e.sets) === 1 ? 'set' : 'sets'}`}${e.weight ? ' · ' + esc(e.weight) + ' kg' : ''}${e.info ? ' · ' + esc(e.info) : ''}</span></span></div>`,
         )
         .join('')
   }
@@ -3282,7 +3364,7 @@ function splitNote(note) {
 function coachStatusKnop(s) {
   if (s.bron !== 'coach' || !coachAan()) return ''
   const details = s.coachInfo?.details ? `<p class="detail-what coach-details">${esc(s.coachInfo.details)}</p>` : ''
-  return `${details}<button type="button" class="btn block" id="coach-status">📋 ${s.coachStatus ? 'Status voor de coach aanpassen' : 'Niet gedaan of anders? Laat het de coach weten'}</button>`
+  return `${details}<button type="button" class="btn block" id="coach-status">${uico('schemas')}${s.coachStatus ? 'Status voor de coach aanpassen' : 'Niet gedaan of anders? Laat het de coach weten'}</button>`
 }
 function koppelCoachStatus(s) {
   sheet.querySelector('#coach-status')?.addEventListener('click', () =>
@@ -3313,22 +3395,22 @@ function openSessionDetail(s) {
     .join(' · ')
   const pain = tracksShin(s.typeId)
     ? Number.isInteger(s.shin)
-      ? `<button type="button" class="btn block" id="pain">🦵 ${painLabel(s)} <span class="shin-badge ${shinClass(s.shin)}">${s.shin}/10</span> · aanpassen</button>`
-      : `<button type="button" class="btn block" id="pain">🦵 ${painLabel(s)} invullen</button>`
+      ? `<button type="button" class="btn block" id="pain">${uico('been')}${painLabel(s)} <span class="shin-badge ${shinClass(s.shin)}">${s.shin}/10</span> · aanpassen</button>`
+      : `<button type="button" class="btn block" id="pain">${uico('been')}${painLabel(s)} invullen</button>`
     : ''
   openSheet(
     `
     <form method="dialog">
       <h2 class="with-ico">${typeIcon(t)}${esc(s.title || t.name)}${badges}</h2>
-      <p class="muted">${s.title ? `${esc(t.name)} · ` : ''}${esc(when)}${seriesOf(s) ? ' · 🔁 elke week' : ''}</p>
+      <p class="muted">${s.title ? `${esc(t.name)} · ` : ''}${esc(when)}${seriesOf(s) ? ' · ' + uico('herhaal') + 'elke week' : ''}</p>
       ${
         race
-          ? `<div class="race-box">🏁 <strong>${esc(raceText(race).line)}</strong><br>${esc(raceText(race).when)}${race.voorspeld ? ` · voorspeld ${esc(race.voorspeld)}` : ''}${race.doel ? `<br><span class="muted">${esc(race.doel)}</span>` : ''}</div>`
+          ? `<div class="race-box">${uico('wedstrijd')}<strong>${esc(raceText(race).line)}</strong><br>${esc(raceText(race).when)}${race.voorspeld ? ` · voorspeld ${esc(race.voorspeld)}` : ''}${race.doel ? `<br><span class="muted">${esc(race.doel)}</span>` : ''}</div>`
           : ''
       }
       ${text ? `<p class="detail-what">${esc(text)}</p>` : ''}
       ${stats.length ? `<div class="detail-stats">${stats.map((x) => `<div><strong>${esc(x.value)}</strong><span>${esc(x.unit)}</span></div>`).join('')}</div>` : ''}
-      ${bw && bw.block === block ? `<p class="block-week">📋 Deze week: ${esc(blockWeekText(bw.week))}</p>` : ''}
+      ${bw && bw.block === block ? `<p class="block-week">${uico('schemas')}Deze week: ${esc(blockWeekText(bw.week))}</p>` : ''}
       ${
         s.done
           ? `<p class="detail-done">${esc(doneLine)}</p>${pain}<button type="button" class="linkbtn" id="untick">↩︎ Toch niet gedaan</button>`
@@ -3491,7 +3573,7 @@ function openShinSheet(s) {
   openSheet(
     `
     <form method="dialog">
-      <h2>🏃 ${painLabel(s)} na deze run?</h2>
+      <h2>${uico('hardlopen')}${painLabel(s)} na deze run?</h2>
       <p class="muted">0 = geen pijn · 10 = ergst denkbare pijn</p>
       <div class="shin-grid">${buttons}</div>
       <div class="actions">
@@ -3616,18 +3698,18 @@ function openRunSheet(s) {
       <div class="plan-tools">
         <p class="muted">Hoe ging het? De pijn bepaalt het tempo, niet de kalender.</p>
         <div class="actions">
-          <button type="button" class="btn" id="plan-repeat">🟡 Week herhalen</button>
-          <button type="button" class="btn" id="plan-back">🔴 Week terug</button>
+          <button type="button" class="btn" id="plan-repeat">${uico('stip-geel')}Week herhalen</button>
+          <button type="button" class="btn" id="plan-back">${uico('stip-rood')}Week terug</button>
         </div>
       </div>`
     : ''
   openSheet(
     `
     <form method="dialog">
-      <h2>🏃 ${esc(run.label)}</h2>
+      <h2>${uico('hardlopen')}${esc(run.label)}</h2>
       <p class="muted">${esc(when)} · ${fmtNum(runMinutes(run))} min lopen · ${fmtNum(runTotal(run))} min totaal${s.note ? '<br>' + esc(s.note) : ''}</p>
       ${runBar(run)}
-      ${icu?.sent?.[s.id] ? '<p class="muted">⌚ Staat op je horloge (via Intervals.icu)</p>' : ''}
+      ${icu?.sent?.[s.id] ? '<p class="muted">' + uico('horloge') + 'Staat op je horloge (via Intervals.icu)</p>' : ''}
       <p class="run-parts">${parts.map(esc).join(' → ')}</p>
       <button type="button" class="btn primary block" id="start">${busy ? '▶ Doorgaan' : s.done ? '▶ Nog een keer lopen' : '▶ Intervaltraining starten'}</button>
       ${planTools}
@@ -3893,7 +3975,7 @@ function askRemovePlan(planId) {
 // Knop "hele plan weghalen" in de vensters van plantrainingen.
 const planRemoveButton = (s) =>
   planOf(s)
-    ? `<button type="button" class="btn danger block plan-remove-all" data-plan="${s.planId}">🗑️ Hele 5 km-plan uit agenda halen</button>`
+    ? `<button type="button" class="btn danger block plan-remove-all" data-plan="${s.planId}">${uico('prullenbak')}Hele 5 km-plan uit agenda halen</button>`
     : ''
 sheet.addEventListener('click', (e) => {
   const btn = e.target.closest('.plan-remove-all')
@@ -3988,7 +4070,7 @@ function openPlanSheet() {
   openSheet(
     `
     <form method="dialog">
-      <h2>🏃 Terug naar 5 km</h2>
+      <h2>${uico('hardlopen')}Terug naar 5 km</h2>
       <p class="muted">Het herstelplan van Tara, stap voor stap in je agenda 💛</p>
       <div class="plan-versions">${versionOpt('B', true)}${versionOpt('A', false)}</div>
       <label class="field">Beginnen in
@@ -3997,9 +4079,9 @@ function openPlanSheet() {
       <label class="field">Vanaf de week van
         <input type="date" name="startDate" value="${nextMonday()}" required />
       </label>
-      <label class="ss-toggle"><input type="checkbox" name="twice" /> 🏃 2× per week lopen in plaats van 3×</label>
+      <label class="ss-toggle"><input type="checkbox" name="twice" /> ${uico('hardlopen')}2× per week lopen in plaats van 3×</label>
       <p class="muted">Je houdt dan per week training 1 en de langste training, op de eerste en laatste loopdag.</p>
-      <label class="ss-toggle"><input type="checkbox" name="strength" checked /> 💪 Kracht + springen, 2× per week op dagen zonder lopen</label>
+      <label class="ss-toggle"><input type="checkbox" name="strength" checked /> ${uico('kracht')}Kracht + springen, 2× per week op dagen zonder lopen</label>
       <label class="ss-toggle"><input type="checkbox" name="cross" checked /> 🚴 Fietsen of zwemmen, 1× per week</label>
       <label class="ss-toggle"><input type="checkbox" name="extra" /> Extra weken meenemen</label>
       <p class="muted" id="extra-note">${esc(v.B.fiveKmNote)}</p>
@@ -4067,7 +4149,7 @@ function renderPlanCard({ ingeklapt = false } = {}) {
   if (!plan) {
     return `
       <section class="card plan-card">
-        <h2>🏃 Terug naar 5 km</h2>
+        <h2>${uico('hardlopen')}Terug naar 5 km</h2>
         <p class="muted">Het herstelplan van Tara: stap voor stap weer naar 5 km. Kies je versie en de week waarin je begint, en Tarapp zet alles in je agenda 💛</p>
         <button class="btn primary block" data-action="plan-new">In agenda zetten</button>
       </section>`
@@ -4090,8 +4172,8 @@ function renderPlanCard({ ingeklapt = false } = {}) {
     <${tag} class="card plan-card ${ingeklapt ? 'fold-card' : ''}">
       ${
         ingeklapt
-          ? `<summary><span class="fold-title">🏃 Terug naar 5 km</span><span class="fold-sub">${status}</span>${miniProgress(doneRuns, runs.length)}</summary>`
-          : '<h2>🏃 Terug naar 5 km</h2>'
+          ? `<summary><span class="fold-title">${uico('hardlopen')}Terug naar 5 km</span><span class="fold-sub">${status}</span>${miniProgress(doneRuns, runs.length)}</summary>`
+          : '<h2>' + uico('hardlopen') + 'Terug naar 5 km</h2>'
       }
       <p>${esc(v.short)}${plan.twice ? ' · 2× per week lopen' : ''} · ${status}</p>
       <p class="muted"><span class="plan-badge">5K</span> Trainingen uit het plan herken je aan de paarse streep.</p>
@@ -4100,8 +4182,8 @@ function renderPlanCard({ ingeklapt = false } = {}) {
       ${
         now
           ? `<div class="actions">
-              <button class="btn" data-action="plan-repeat" data-id="${now.id}">🟡 Week herhalen</button>
-              <button class="btn" data-action="plan-back" data-id="${now.id}">🔴 Week terug</button>
+              <button class="btn" data-action="plan-repeat" data-id="${now.id}">${uico('stip-geel')}Week herhalen</button>
+              <button class="btn" data-action="plan-back" data-id="${now.id}">${uico('stip-rood')}Week terug</button>
             </div>`
           : ''
       }
@@ -4111,8 +4193,8 @@ function renderPlanCard({ ingeklapt = false } = {}) {
       </details>
       ${
         icu
-          ? '<button class="btn block" data-action="icu-sync">⌚ Naar mijn horloge sturen</button>'
-          : '<button class="btn block" data-action="icu-setup">⌚ Horloge koppelen (Zepp)</button>'
+          ? '<button class="btn block" data-action="icu-sync">' + uico('horloge') + 'Naar mijn horloge sturen</button>'
+          : '<button class="btn block" data-action="icu-setup">' + uico('horloge') + 'Horloge koppelen (Zepp)</button>'
       }
       <div class="actions">
         <button class="btn" data-action="plan-new">Opnieuw plannen</button>
@@ -4399,7 +4481,7 @@ function renderIcuCard() {
   if (!icu) {
     return `
       <section class="card">
-        <h2>⌚ Horloge (Zepp)</h2>
+        <h2>${uico('horloge')}Horloge (Zepp)</h2>
         <p class="muted">Stuur je looptrainingen met intervallen naar je Amazfit-horloge, en laat gelopen trainingen vanzelf afvinken. Dat gaat via Intervals.icu (gratis), want Zepp koppelt alleen met dat soort diensten.</p>
         <details class="plan-rules">
           <summary>Zo koppel je het (eenmalig)</summary>
@@ -4427,11 +4509,11 @@ function renderIcuCard() {
   const lastText = last ? `${shortDate(last)} ${pad(last.getHours())}:${pad(last.getMinutes())}` : 'nog niet'
   return `
     <section class="card">
-      <h2>⌚ Horloge (Zepp)</h2>
+      <h2>${uico('horloge')}Horloge (Zepp)</h2>
       <p>✅ Gekoppeld met Intervals.icu${icu.name ? ` als <strong>${esc(icu.name)}</strong>` : ''}</p>
       <p class="muted">Laatst bijgewerkt: ${lastText} · ${sentCount} looptraining${sentCount === 1 ? '' : 'en'} op je horloge gezet (de komende ${ICU_DAYS_AHEAD / 7} weken)</p>
-      ${icu.lastError ? `<p class="icu-error">⚠️ ${esc(icu.lastError)}</p>` : ''}
-      <button class="btn primary block" data-action="icu-sync">⌚ Nu bijwerken</button>
+      ${icu.lastError ? `<p class="icu-error">${uico('letop')}${esc(icu.lastError)}</p>` : ''}
+      <button class="btn primary block" data-action="icu-sync">${uico('horloge')}Nu bijwerken</button>
       <label class="ss-toggle"><input type="checkbox" data-icu="auto" ${icu.auto === false ? '' : 'checked'} /> Automatisch bijwerken als je de app opent</label>
       <button class="btn danger block" data-action="icu-disconnect">Ontkoppelen</button>
     </section>`
@@ -4902,7 +4984,7 @@ function openBlockLoadSheet() {
   openSheet(
     `
     <form method="dialog">
-      <h2>📥 Trainingsblok laden</h2>
+      <h2>${uico('doos')}Trainingsblok laden</h2>
       <p class="muted">Kies het JSON-bestand, of plak de tekst hieronder (handig als je het bestand in een chat of mail hebt).</p>
       <button type="button" class="btn primary block" id="block-pick">JSON-bestand kiezen</button>
       <input type="file" id="block-file" accept="application/json,.json,text/plain" hidden />
@@ -4949,11 +5031,11 @@ function openBlockImportSheet(o) {
   openSheet(
     `
     <form method="dialog">
-      <h2>📥 ${esc(o.naam || 'Trainingsblok')}</h2>
+      <h2>${uico('doos')}${esc(o.naam || 'Trainingsblok')}</h2>
       ${o.periode ? `<p class="muted">${esc(o.periode)}</p>` : ''}
       ${
         o.race && isDateKey(o.race.datum)
-          ? `<div class="race-box">🏁 <strong>${esc(raceText(o.race).line)}</strong><br>${[o.race.km ? `${fmtNum(o.race.km)} km` : '', o.race.hm ? `${o.race.hm} hm` : '', o.race.voorspeld ? `voorspeld ${o.race.voorspeld}` : ''].filter(Boolean).map(esc).join(' · ')}</div>`
+          ? `<div class="race-box">${uico('wedstrijd')}<strong>${esc(raceText(o.race).line)}</strong><br>${[o.race.km ? `${fmtNum(o.race.km)} km` : '', o.race.hm ? `${o.race.hm} hm` : '', o.race.voorspeld ? `voorspeld ${o.race.voorspeld}` : ''].filter(Boolean).map(esc).join(' · ')}</div>`
           : ''
       }
       <p id="block-summary"></p>
@@ -5065,9 +5147,9 @@ function renderBlockCards() {
     const deze = now?.block === b ? `Deze week: <strong>${esc(blockWeekText(now.week))}</strong>` : ''
     return `
       <details class="card block-card fold-card">
-        <summary><span class="fold-title">📋 ${esc(b.naam)}</span>${deze ? `<span class="fold-sub">${deze}</span>` : ''}${miniProgress(done, sessions.length)}</summary>
+        <summary><span class="fold-title">${uico('schemas')}${esc(b.naam)}</span>${deze ? `<span class="fold-sub">${deze}</span>` : ''}${miniProgress(done, sessions.length)}</summary>
         ${b.periode ? `<p class="muted">${esc(b.periode)}</p>` : ''}
-        ${race ? `<div class="race-box">🏁 <strong>${esc(race.line)}</strong><br>${esc(race.when)}${b.race.voorspeld ? ` · voorspeld ${esc(b.race.voorspeld)}` : ''}${b.race.doel ? `<br><span class="muted">${esc(b.race.doel)}</span>` : ''}</div>` : ''}
+        ${race ? `<div class="race-box">${uico('wedstrijd')}<strong>${esc(race.line)}</strong><br>${esc(race.when)}${b.race.voorspeld ? ` · voorspeld ${esc(b.race.voorspeld)}` : ''}${b.race.doel ? `<br><span class="muted">${esc(b.race.doel)}</span>` : ''}</div>` : ''}
         <div class="progress"><div style="width:${sessions.length ? Math.round((done / sessions.length) * 100) : 0}%"></div></div>
         <p class="muted">${done} van ${sessions.length} trainingen gedaan 💛</p>
         <p class="muted">Trainingen uit dit blok herken je aan de blauwgroene streep en het weeklabel, zoals <span class="block-badge">${esc(now?.block === b ? now.week.code : b.weeks[0]?.code || 'W1')}</span>.</p>
@@ -5075,7 +5157,7 @@ function renderBlockCards() {
         <details class="plan-rules"><summary>Weken</summary>
           <table class="types">${b.weeks.map((w) => `<tr><td><strong>${esc(w.code)}</strong> ${esc(w.periode)}</td><td>${w.km ? `${fmtNum(w.km)} km` : ''}</td><td>${w.hm ? `${w.hm} hm` : ''}</td></tr>`).join('')}</table>
         </details>
-        ${b.source ? `<button class="btn block" data-action="block-refresh" data-id="${b.id}">🔄 Opnieuw inladen</button>` : ''}
+        ${b.source ? `<button class="btn block" data-action="block-refresh" data-id="${b.id}">${uico('herhaal')}Opnieuw inladen</button>` : ''}
         <button class="btn danger block" data-action="block-remove" data-id="${b.id}">Uit agenda halen</button>
       </details>`
   })
@@ -5134,7 +5216,7 @@ function askSeriesScope(apply) {
   openSheet(
     `
     <form method="dialog">
-      <h2>🔁 Herhalende training</h2>
+      <h2>${uico('herhaal')}Herhalende training</h2>
       <p class="muted">Geldt deze wijziging alleen voor deze training, of ook voor alle volgende weken?</p>
       <div class="scope-btns">
         <button type="button" class="btn block" id="scope-one">Alleen deze</button>
@@ -5207,7 +5289,7 @@ function exerciseRow(e = { id: uid(), name: '', sets: 3, reps: '10', weight: '',
       <div class="ex-strava">${stravaLinkHtml(e.name)}</div>
       <div class="ex-link-slot"></div>
       <input class="ex-info" name="info" value="${esc(e.info || '')}" placeholder="Toelichting (optioneel), bijv. RIR 2" aria-label="Toelichting" />
-      <label class="ss-toggle"><input type="checkbox" name="superset" ${e.superset ? 'checked' : ''} /> 🔗 Superset met vorige oefening</label>
+      <label class="ss-toggle"><input type="checkbox" name="superset" ${e.superset ? 'checked' : ''} /> ${uico('link')}Superset met vorige oefening</label>
     </div>`
 }
 
@@ -5244,7 +5326,7 @@ function openTemplateSheet(tpl) {
       ${exerciseDatalist()}
       <div class="ex-add-row">
         <button type="button" class="linkbtn" id="add-ex">+ Oefening toevoegen</button>
-        <button type="button" class="linkbtn" id="browse-ex">📚 Uit de bibliotheek</button>
+        <button type="button" class="linkbtn" id="browse-ex">${uico('boek')}Uit de bibliotheek</button>
       </div>
       <div id="ex-picker-slot"></div>
       <div class="actions">
@@ -5290,10 +5372,17 @@ function openTemplateSheet(tpl) {
   rowsEl.addEventListener('click', (e) => {
     const row = e.target.closest('.ex-edit')
     if (e.target.classList.contains('del')) row.remove()
+    // Spieren en foto's binnen het formulier (een nieuw venster zou het formulier sluiten).
+    if (e.target.classList.contains('ex-detail')) {
+      const slot = row.querySelector('.ex-link-slot')
+      const open = slot.querySelector('.oef-detail') && !slot.querySelector('.ex-picker')
+      slot.innerHTML = open ? '' : oefeningDetailHtml(row.querySelector('[name="name"]').value.trim())
+      return
+    }
     // Koppelen aan een Strava-oefening: de naam blijft, Tarapp onthoudt welke Strava-oefening erbij hoort.
     if (e.target.classList.contains('ex-link')) {
       const slot = row.querySelector('.ex-link-slot')
-      if (slot.innerHTML) {
+      if (slot.querySelector('.ex-picker')) {
         slot.innerHTML = ''
         return
       }
@@ -5446,7 +5535,7 @@ function makeDraggable(root, { item, handle, delay = 0, scroller, onStart, onMov
     if (onTrash) {
       st.trash = document.createElement('div')
       st.trash.className = 'trash-zone'
-      st.trash.innerHTML = '<span>🗑️</span> Sleep hierheen om te verwijderen'
+      st.trash.innerHTML = '<span>' + uico('prullenbak') + '</span> Sleep hierheen om te verwijderen'
       // Op de pagina over de bovenbalk: daar ligt nooit een dag, dus alle dagen
       // (ook zondag onderaan) blijven bereikbaar. In een venster blijft hij onderaan.
       const topbar = document.querySelector('.topbar')
@@ -6036,7 +6125,7 @@ function renderRemindersCard() {
       <div class="segmented rem-weeks" role="radiogroup" aria-label="Hoe ver vooruit">
         ${[2, 4, 8].map((w) => `<button type="button" class="${w === weeks ? 'on' : ''}" data-action="set-reminder-weeks" data-weeks="${w}">${w} weken</button>`).join('')}
       </div>
-      <button type="button" class="btn primary block" data-action="export-reminders">📅 Zet in mijn agenda</button>
+      <button type="button" class="btn primary block" data-action="export-reminders">${uico('agenda')}Zet in mijn agenda</button>
       ${last ? `<p class="muted">Laatst gedaan op ${shortDate(fromKey(last))}.</p>` : ''}
     </section>
     <p class="muted">Pas je later iets aan in Tarapp, doe dit dan opnieuw. Je iPhone kan dan dubbele afspraken laten zien; die verwijder je in de Agenda-app.</p>`
