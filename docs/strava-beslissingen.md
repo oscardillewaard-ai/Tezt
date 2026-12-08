@@ -52,3 +52,35 @@ Bij `docs/strava-prompt.md`. Nieuwste fase onderaan.
 - **`strava-codes.js` is gegenereerd** met `node scripts/gen-strava-oefeningen.mjs` (op 8 december 2026: 656 codes,
   34 groepen). Opnieuw draaien als Strava de lijst uitbreidt. De test controleert dat elke code in de bibliotheek
   bestaat.
+
+## Fase 1b: alleen Strava-oefeningen (v56)
+
+Op verzoek van Oscar ("die 80 eigen oefeningen kunnen weg, alleen de oefeningen van Strava erin, die zijn
+leidend"). Dit vervangt de punten hierboven over de 80 eigen oefeningen en "Alle Strava-oefeningen erin".
+
+- **De bibliotheek bestaat alleen uit Strava-oefeningen (652).**
+  - Eén per code: `id` = Strava-code, `naam` = Strava's naam (uit de code).
+  - Synoniemen vallen weg, op naam. Bij twee codes met dezelfde naam blijft de code met zoekwoorden (`STEP_UP`
+    boven `STEP_UPS`). `opCode()` vindt ook het synoniem.
+- **De 80 oude eigen namen zijn zoekwoorden geworden** (`ZOEKWOORDEN` in `bibliotheek.js`, per code met eenheid
+  en spiergroep). Zo blijven "Bankdrukken", "Kabelroeien" en de standaardschema's herkend.
+  - Een zoekwoord telt alleen als het nog geen Strava-naam is: Strava wint. "Squat" is Strava's eigen Squat
+    (`SQUAT_GENERIC`), niet meer Barbell back squat. "Bench press" is `BENCH_PRESS_GENERIC`.
+  - Het eerste zoekwoord dat echt bij de oefening hoort, toont Tarapp als `ook` ("Barbell bench press ·
+    Bankdrukken").
+  - Deze oefeningen zijn `vaak` en staan bovenaan hun spiergroep (84).
+- **Toevoegingen worden genegeerd bij herkennen:** "Pull-ups · trekken 1" en "Squat (zwaar)" vinden de oefening
+  vóór ` · `, ` (`, ` – ` of `:`.
+- **Bestaande schema's koppelen, zonder te hernoemen.**
+  - Oscars schema's staan in de telefoon (localStorage), niet in de repo. Ze zijn dus niet vooraf te koppelen.
+  - In de schema-editor staat onder elke oefening "Strava: <naam>" of "🔗 Kies de Strava-oefening". Kiezen
+    opent de spiergroepenlijst (alleen Strava, de zoekbalk al gevuld met de naam).
+  - De keuze komt in `state.settings.stravaMap` (genormaliseerde naam → code). Die gaat mee met sync en back-up.
+  - De naam in het schema en in oude logs blijft zoals hij is (Tara-veilig, niets verloren).
+  - `libExercise` en "vorige keer" kijken eerst naar `stravaMap`, dan naar de bibliotheek.
+- **Gevolg voor "vorige keer":** "Back squat" en "Squats" delen hun geschiedenis niet meer (andere Strava-oefening).
+  "Squat" en "Squats" wel.
+- **Spieren per oefening** staan in `oefeningen/spieren.js`, gegenereerd door `scripts/gen-oefening-spieren.mjs`.
+  - Met de hand voor de veelgebruikte oefeningen, daarna in deze volgorde: code-uitzonderingen,
+    free-exercise-db op naam, trefwoorden, en de spiergroep.
+  - Verantwoording: `docs/oefening-spieren-rapport.md`.

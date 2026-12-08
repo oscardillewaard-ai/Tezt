@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '55' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '56' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -605,6 +605,13 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 56,
+    items: [
+      '🏅 De oefeningenlijst is nu precies die van Strava, met Strava\'s namen. Zoeken op de Nederlandse naam werkt nog steeds: "Bankdrukken" vindt Barbell bench press',
+      '🔗 In je schema\'s zie je per oefening bij welke Strava-oefening hij hoort. Herkent Tarapp hem niet, tik dan op "Kies de Strava-oefening". Je eigen naam blijft gewoon staan',
+    ],
+  },
   {
     v: 55,
     items: [
@@ -2521,10 +2528,34 @@ const parseNum = (v) => parseFloat(String(v).replace(',', '.'))
 // ---------- Oefeningenbibliotheek (oefeningen/bibliotheek.js) ----------
 
 const OEF = globalThis.TarappOefeningen || null
-// Wat telt als dezelfde oefening: dezelfde bibliotheekoefening ("Squats" = "Back squat" = "Squat"),
-// anders dezelfde naam (zonder hoofdletters, leestekens en meervoud-s).
-const exerciseKey = (name) => (OEF ? OEF.sleutel(name) : String(name).trim().toLowerCase())
-const libExercise = (name) => (OEF ? OEF.zoek(name) : null)
+// De Strava-oefening bij een naam: eerst wat je zelf gekoppeld hebt (state.settings.stravaMap, op de
+// genormaliseerde naam; de naam in je schema blijft zoals hij is), anders wat de bibliotheek herkent.
+function libExercise(name) {
+  const n = String(name ?? '').trim()
+  if (!OEF || !n) return null
+  const code = state.settings?.stravaMap?.[OEF.normaliseer(n)]
+  return (code && OEF.opCode(code)) || OEF.zoek(n)
+}
+// Wat telt als dezelfde oefening: dezelfde Strava-oefening ("Squats" = "Squat"), anders dezelfde naam
+// (zonder hoofdletters, leestekens en meervoud-s).
+function exerciseKey(name) {
+  if (!OEF) return String(name).trim().toLowerCase()
+  const o = libExercise(name)
+  return o ? `lib:${o.id}` : OEF.sleutel(name)
+}
+function linkStravaExercise(name, code) {
+  if (!OEF || !String(name ?? '').trim()) return
+  state.settings.stravaMap = { ...(state.settings.stravaMap || {}), [OEF.normaliseer(name)]: code }
+  save()
+}
+// Onder een oefening in de schema-editor: bij welke Strava-oefening hij hoort, of een knop om die te kiezen.
+function stravaLinkHtml(name) {
+  if (!OEF || !String(name ?? '').trim()) return ''
+  const o = libExercise(name)
+  return o
+    ? `<span class="muted">Strava: ${esc(o.naam)}</span> <button type="button" class="linkbtn ex-link">wijzig</button>`
+    : '<button type="button" class="linkbtn ex-link">🔗 Kies de Strava-oefening</button>'
+}
 
 // Namen voor de suggestielijst: eerst je eigen oefeningen (schema's en logs, ook die niet in de
 // bibliotheek staan), dan de bibliotheek. Elke oefening één keer.
@@ -2552,8 +2583,8 @@ const exerciseDatalist = () =>
 // Bladeren per spiergroep: je eigen oefeningen die niet in de bibliotheek staan, dan alle
 // bibliotheekoefeningen per groep (eerst de Nederlandse, dan de rest van Strava's lijst), met een zoekveld.
 // Pas getekend als iemand op Bladeren tikt (het zijn er ruim 600).
-function exercisePickerHtml() {
-  const own = exerciseNameOptions().filter((n) => !libExercise(n))
+function exercisePickerHtml({ eigen = true } = {}) {
+  const own = eigen ? exerciseNameOptions().filter((n) => !libExercise(n)) : []
   const groups = [...(own.length ? [{ id: 'eigen', naam: 'Jouw oefeningen', oefeningen: own.map((n) => ({ naam: n, eenheid: '' })) }] : []), ...(OEF?.perGroep() || [])]
   return `
     <div class="ex-picker">
@@ -2564,7 +2595,7 @@ function exercisePickerHtml() {
         <details class="ex-group" data-group="${esc(g.id)}">
           <summary>${esc(g.naam)} <span class="muted" data-total="${g.oefeningen.length}">${g.oefeningen.length}</span></summary>
           <div class="ex-group-list">${g.oefeningen
-            .map((o) => `<button type="button" class="ex-pick${o.eigen ? ' nl' : ''}" data-name="${esc(o.naam)}" data-zoek="${esc([o.naam, ...(o.alias || [])].join('|'))}">${esc(o.naam)}${o.eenheid === 'sec' ? ' <span class="muted">⏱</span>' : ''}</button>`)
+            .map((o) => `<button type="button" class="ex-pick${o.vaak ? ' nl' : ''}" data-name="${esc(o.naam)}" data-code="${esc(o.id || '')}" data-zoek="${esc([o.naam, ...(o.alias || [])].join('|'))}">${esc(o.naam)}${o.ook ? ` <span class="muted">· ${esc(o.ook)}</span>` : ''}${o.eenheid === 'sec' ? ' <span class="muted">⏱</span>' : ''}</button>`)
             .join('')}</div>
         </details>`,
         )
@@ -2596,7 +2627,7 @@ function wireExercisePicker(root, onPick) {
   })
   root.addEventListener('click', (e) => {
     const b = e.target.closest('.ex-pick')
-    if (b) onPick(b.dataset.name)
+    if (b) onPick(b.dataset.name, b.dataset.code || null)
   })
 }
 
@@ -5154,6 +5185,8 @@ function exerciseRow(e = { id: uid(), name: '', sets: 3, reps: '10', weight: '',
         </label>
         <label>Kg<input name="weight" value="${esc(e.weight)}" inputmode="decimal" placeholder="–" /></label>
       </div>
+      <div class="ex-strava">${stravaLinkHtml(e.name)}</div>
+      <div class="ex-link-slot"></div>
       <input class="ex-info" name="info" value="${esc(e.info || '')}" placeholder="Toelichting (optioneel), bijv. RIR 2" aria-label="Toelichting" />
       <label class="ss-toggle"><input type="checkbox" name="superset" ${e.superset ? 'checked' : ''} /> 🔗 Superset met vorige oefening</label>
     </div>`
@@ -5238,6 +5271,27 @@ function openTemplateSheet(tpl) {
   rowsEl.addEventListener('click', (e) => {
     const row = e.target.closest('.ex-edit')
     if (e.target.classList.contains('del')) row.remove()
+    // Koppelen aan een Strava-oefening: de naam blijft, Tarapp onthoudt welke Strava-oefening erbij hoort.
+    if (e.target.classList.contains('ex-link')) {
+      const slot = row.querySelector('.ex-link-slot')
+      if (slot.innerHTML) {
+        slot.innerHTML = ''
+        return
+      }
+      const name = row.querySelector('[name="name"]').value.trim()
+      slot.innerHTML = exercisePickerHtml({ eigen: false })
+      wireExercisePicker(slot, (picked, code) => {
+        linkStravaExercise(name, code)
+        slot.innerHTML = ''
+        row.querySelector('.ex-strava').innerHTML = stravaLinkHtml(name)
+        showToast(`${name} → ${picked}`)
+      })
+      const search = slot.querySelector('.ex-picker-search')
+      search.value = name.split(/\s[·•—–-]\s|\s\(|:|\//)[0].trim()
+      search.dispatchEvent(new Event('input'))
+      search.focus()
+      return
+    }
     if (e.target.dataset.move) {
       const exs = readExerciseRows(rowsEl)
       const i = [...rowsEl.children].indexOf(row)
@@ -5251,7 +5305,10 @@ function openTemplateSheet(tpl) {
     // Oefening uit de bibliotheek gekozen: neem de eenheid over (Plank = seconden).
     if (e.target.name === 'name') {
       const lib = libExercise(e.target.value)
-      if (lib) e.target.closest('.ex-edit').querySelector('[name="unit"]').value = lib.eenheid
+      const row = e.target.closest('.ex-edit')
+      if (lib) row.querySelector('[name="unit"]').value = lib.eenheid
+      row.querySelector('.ex-strava').innerHTML = stravaLinkHtml(e.target.value)
+      row.querySelector('.ex-link-slot').innerHTML = ''
     }
   })
   // Invoegpositie = vóór de eerste rij waarvan het midden onder de vinger ligt.

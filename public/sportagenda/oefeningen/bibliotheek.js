@@ -1,109 +1,105 @@
 'use strict'
 
 // ---------- Oefeningenbibliotheek ----------
-// Een gewoon script (zoals profielen.js): app.js gebruikt het meteen voor suggesties en "vorige keer";
-// de tests en (later) strava/*.js lezen het via globalThis.TarappOefeningen.
+// Een gewoon script (zoals profielen.js): app.js gebruikt het meteen voor suggesties, bladeren en "vorige keer";
+// de tests en strava/*.js lezen het via globalThis.TarappOefeningen.
 //
-// Per oefening: een vaste id (nooit hergebruiken), de Nederlandse naam die Tarapp toont, aliassen
-// (zo herkent Tarapp ook "Squats" of "Romanian deadlift"), de exercise_type-code voor Strava
-// (zie oefeningen/strava-codes.js), de eenheid en een spiergroep.
+// Strava is leidend: de bibliotheek bestaat uit Strava's oefeningen (oefeningen/strava-codes.js), met Strava's
+// (Engelse) naam. Nederlandse namen en andere schrijfwijzen zijn zoekwoorden (ZOEKWOORDEN hieronder): zo vindt
+// "Bankdrukken" of "Squats" gewoon de juiste Strava-oefening, ook in bestaande schema's.
 //
-// Tarapp slaat bij een oefening géén bibliotheek-id op: de koppeling wordt steeds uit de naam
-// afgeleid (zie zoek). Zo hoeven bestaande gegevens niet om, en wordt een eigen oefening vanzelf
-// herkend zodra hij hier (als naam of alias) bij komt.
+// Tarapp slaat bij een oefening géén bibliotheek-id op: de koppeling wordt steeds uit de naam afgeleid (zoek),
+// plus de eigen koppelingen die je in de app maakt (state.settings.stravaMap, zie app.js). Zo hoeven bestaande
+// gegevens niet om.
 ;(() => {
-  // [id, naam, aliassen, strava, eenheid ('reps' of 'sec'), groep]
-  const RIJEN = [
-    // Borst
-    ['bankdrukken', 'Bankdrukken', ['Bench press', 'Barbell bench press', 'Bankdrukken barbell'], 'BARBELL_BENCH_PRESS', 'reps', 'borst'],
-    ['bankdrukken-db', 'Bankdrukken dumbbells', ['Dumbbell bench press', 'Dumbbell press'], 'DUMBBELL_BENCH_PRESS', 'reps', 'borst'],
-    ['schuin-bankdrukken', 'Schuin bankdrukken', ['Incline bench press', 'Incline barbell bench press'], 'INCLINE_BARBELL_BENCH_PRESS', 'reps', 'borst'],
-    ['schuin-bankdrukken-db', 'Schuin bankdrukken dumbbells', ['Incline dumbbell press', 'Incline dumbbell bench press'], 'INCLINE_DUMBBELL_BENCH_PRESS', 'reps', 'borst'],
-    ['chest-press', 'Chest press machine', ['Chest press', 'Borstpress', 'Machine chest press'], 'MACHINE_CHEST_PRESS', 'reps', 'borst'],
-    ['opdrukken', 'Opdrukken', ['Push-ups', 'Push up'], 'PUSH_UP_GENERIC', 'reps', 'borst'],
-    ['dips', 'Dips', ['Chest dips', 'Dippen'], 'CHEST_DIP', 'reps', 'borst'],
-    ['flyes-db', 'Flyes dumbbells', ['Dumbbell flyes', 'Dumbbell fly'], 'DUMBBELL_FLYE', 'reps', 'borst'],
-    ['cable-fly', 'Cable fly', ['Cable crossover', 'Kabel flyes'], 'CABLE_CROSSOVER', 'reps', 'borst'],
-    ['pec-deck', 'Pec deck', ['Butterfly', 'Pec deck machine'], 'PEC_DECK_BUTTERFLY', 'reps', 'borst'],
-    // Rug
-    ['optrekken', 'Optrekken', ['Pull-ups', 'Pull up'], 'PULL_UP_GENERIC', 'reps', 'rug'],
-    ['optrekken-hulp', 'Optrekken met hulp', ['Assisted pull-up', 'Optrekmachine'], 'MACHINE_ASSISTED_PULL_UP', 'reps', 'rug'],
-    ['lat-pulldown', 'Lat pulldown', ['Lat pull down', 'Pulldown'], 'LAT_PULLDOWN', 'reps', 'rug'],
-    ['kabelroeien', 'Kabelroeien', ['Seated cable row', 'Cable row', 'Roeien aan de kabel'], 'SEATED_CABLE_ROW', 'reps', 'rug'],
-    ['roeien-db', 'Roeien dumbbell', ['Dumbbell row', 'Eenarmig roeien', 'One arm dumbbell row'], 'DUMBBELL_ROW', 'reps', 'rug'],
-    ['roeien-barbell', 'Voorovergebogen roeien', ['Barbell row', 'Bent over row', 'Bent over barbell row'], 'BENT_OVER_BARBELL_ROW', 'reps', 'rug'],
-    ['roeien-machine', 'Roeien machine', ['Seated row machine', 'Machine row'], 'MACHINE_SEATED_ROW', 'reps', 'rug'],
-    ['face-pulls', 'Face pulls', ['Facepull'], 'FACE_PULL', 'reps', 'rug'],
-    ['rugstrekken', 'Rugstrekken', ['Back extension', 'Hyperextension'], 'BACK_EXTENSION', 'reps', 'rug'],
-    ['deadlift', 'Deadlift', ['Barbell deadlift', 'Conventional deadlift'], 'BARBELL_DEADLIFT', 'reps', 'rug'],
-    ['roemeense-deadlift', 'Roemeense deadlift', ['Romanian deadlift', 'RDL'], 'ROMANIAN_DEADLIFTS', 'reps', 'rug'],
-    ['rdl-eenbenig', 'Eenbenige Roemeense deadlift', ['Single leg RDL', 'Single leg romanian deadlift'], 'SINGLE_LEG_ROMANIAN_DEADLIFTS', 'reps', 'rug'],
-    ['hangen', 'Hangen aan stang', ['Dead hang', 'Hangen'], 'DEAD_HANG', 'sec', 'rug'],
-    // Schouders
-    ['schouderdrukken-db', 'Schouderdrukken dumbbells', ['Dumbbell shoulder press', 'Seated dumbbell shoulder press'], 'SEATED_DUMBBELL_SHOULDER_PRESS', 'reps', 'schouders'],
-    ['schouderdrukken', 'Schouderdrukken barbell', ['Overhead press', 'OHP', 'Military press'], 'OVERHEAD_BARBELL_PRESS', 'reps', 'schouders'],
-    ['schouderdrukken-machine', 'Schouderdrukken machine', ['Shoulder press machine', 'Machine shoulder press'], 'MACHINE_SEATED_SHOULDER_PRESS', 'reps', 'schouders'],
-    ['lateral-raises', 'Lateral raises', ['Zijwaarts heffen', 'Side raises', 'Dumbbell lateral raise'], 'LATERAL_RAISE_GENERIC', 'reps', 'schouders'],
-    ['reverse-fly', 'Reverse fly', ['Rear delt fly', 'Reverse flyes'], 'DUMBBELL_REAR_DELT_FLY', 'reps', 'schouders'],
-    ['shrugs', 'Shrugs', ['Schouderophalen', 'Dumbbell shrugs'], 'DUMBBELL_SHRUG', 'reps', 'schouders'],
-    // Armen
-    ['biceps-curls', 'Biceps curls', ['Curls', 'Bicep curl', 'Dumbbell curls'], 'CURL_GENERIC', 'reps', 'armen'],
-    ['hammer-curls', 'Hammer curls', [], 'DUMBBELL_HAMMER_CURL', 'reps', 'armen'],
-    ['triceps-pushdown', 'Triceps pushdown', ['Triceps pressdown', 'Cable pushdown'], 'CABLE_TRICEPS_PUSHDOWN', 'reps', 'armen'],
-    ['triceps-overhead', 'Triceps extension boven je hoofd', ['Overhead triceps extension', 'Triceps overhead'], 'OVERHEAD_DUMBBELL_TRICEPS_EXTENSION', 'reps', 'armen'],
-    ['skull-crushers', 'Skull crushers', ['Skullcrusher'], 'SKULL_CRUSHER', 'reps', 'armen'],
-    // Benen
-    ['squat', 'Squat', ['Back squat', 'Barbell squat', 'Squatten'], 'BARBELL_BACK_SQUAT', 'reps', 'benen'],
-    ['goblet-squat', 'Goblet squat', [], 'GOBLET_SQUAT', 'reps', 'benen'],
-    ['front-squat', 'Front squat', [], 'BARBELL_FRONT_SQUAT', 'reps', 'benen'],
-    ['leg-press', 'Leg press', ['Beenpers'], 'MACHINE_LEG_PRESS', 'reps', 'benen'],
-    ['leg-extension', 'Leg extension', ['Beenstrekken', 'Quad extension'], 'MACHINE_LEG_EXTENSION', 'reps', 'benen'],
-    ['leg-curl', 'Leg curl', ['Hamstring curl', 'Beenbuigen'], 'MACHINE_LEG_CURL_SEATED', 'reps', 'benen'],
-    ['lunges', 'Lunges', ['Uitvalspas', 'Uitvalspassen'], 'LUNGE_GENERIC', 'reps', 'benen'],
-    ['walking-lunges', 'Walking lunges', ['Wandelende uitvalspas'], 'WALKING_LUNGE', 'reps', 'benen'],
-    ['split-squat', 'Split squat', ['Dumbbell split squat'], 'DUMBBELL_SPLIT_SQUAT', 'reps', 'benen'],
-    ['bulgarian-split-squat', 'Bulgarian split squat', ['Bulgaarse split squat'], 'DUMBBELL_BULGARIAN_SPLIT_SQUATS', 'reps', 'benen'],
-    ['step-ups', 'Step-ups', ['Opstappen'], 'STEP_UP', 'reps', 'benen'],
-    ['step-downs', 'Step-downs', ['Afstappen'], 'STEP_DOWN', 'reps', 'benen'],
-    ['spanish-squat', 'Spanish squat', [], 'SPANISH_SQUAT', 'reps', 'benen'],
-    ['wall-sit', 'Wall sit', ['Muurzit', 'Stoeltje tegen de muur'], 'WALL_SIT', 'sec', 'benen'],
-    ['nordic-curls', 'Nordic curls', ['Nordic hamstring curl'], 'NORDIC_CURL', 'reps', 'benen'],
-    // Billen en heup
-    ['hip-thrust', 'Hip thrust', ['Barbell hip thrust'], 'BARBELL_HIP_THRUST', 'reps', 'billen'],
-    ['bruggetje', 'Bruggetje', ['Glute bridge', 'Bridge'], 'GLUTE_BRIDGE', 'reps', 'billen'],
-    ['bruggetje-eenbenig', 'Eenbenig bruggetje', ['Single leg glute bridge', 'Single leg bridge'], 'SINGLE_LEG_GLUTE_BRIDGE', 'reps', 'billen'],
-    ['clamshells', 'Clamshells', ['Clams', 'Schelpjes'], 'CLAMS', 'reps', 'billen'],
-    ['monster-walk', 'Monster walk', ['Band walk', 'Lateral band walk', 'Zijwaarts lopen met band'], 'LATERAL_WALKS_WITH_BAND_AT_ANKLES', 'reps', 'billen'],
-    ['abductie-machine', 'Abductie machine', ['Hip abduction machine', 'Abductor machine'], 'MACHINE_HIP_ABDUCTION', 'reps', 'billen'],
-    ['adductie-machine', 'Adductie machine', ['Hip adduction machine', 'Adductor machine'], 'MACHINE_HIP_ADDUCTION', 'reps', 'billen'],
-    ['hip-airplane', 'Hip airplane', [], 'HIP_AIRPLANE', 'reps', 'billen'],
-    ['copenhagen-plank', 'Copenhagen plank', ['Copenhagen', 'Kopenhagen plank'], 'SL_COPENHAGEN_PLANK', 'sec', 'billen'],
-    // Kuiten en onderbeen
-    ['kuitheffen', 'Kuitheffen', ['Calf raises', 'Standing calf raise'], 'CALF_RAISE_GENERIC', 'reps', 'kuiten'],
-    ['kuitheffen-eenbenig', 'Eenbenig kuitheffen', ['Single leg calf raise'], 'SINGLE_LEG_STANDING_CALF_RAISE', 'reps', 'kuiten'],
-    ['kuitheffen-gebogen', 'Kuitheffen met gebogen knie', ['Bent knee calf raise', 'Soleus raise'], 'BENT_KNEE_CALF_RAISE', 'reps', 'kuiten'],
-    ['hielzakken', 'Hielzakken', ['Heel drops', 'Eccentric heel drop', 'Excentrisch hielzakken'], 'FLOATING_HEEL_DROP', 'reps', 'kuiten'],
-    ['tibialis-raises', 'Tibialis raises', ['Tib raises', 'Voorvoet optrekken'], 'TIBIALIS_RAISE', 'reps', 'kuiten'],
-    // Core
-    ['plank', 'Plank', ['Planken'], 'PLANK_GENERIC', 'sec', 'core'],
-    ['zijplank', 'Zijplank', ['Side plank'], 'SIDE_PLANK', 'sec', 'core'],
-    ['dead-bug', 'Dead bug', [], 'DEADBUG', 'reps', 'core'],
-    ['bird-dog', 'Bird dog', [], 'BIRD_DOG', 'reps', 'core'],
-    ['crunches', 'Crunches', ['Buikspieroefening'], 'CRUNCH', 'reps', 'core'],
-    ['knieheffen-hangend', 'Knieheffen hangend', ['Hanging knee raise'], 'HANGING_KNEE_RAISE', 'reps', 'core'],
-    ['beenheffen-hangend', 'Beenheffen hangend', ['Hanging leg raise'], 'HANGING_LEG_RAISE', 'reps', 'core'],
-    ['russian-twist', 'Russian twist', [], 'RUSSIAN_TWIST', 'reps', 'core'],
-    ['pallof-press', 'Pallof press', [], 'PALLOF_PRESS', 'reps', 'core'],
-    ['ab-wheel', 'Ab wheel', ['Ab rollout', 'Ab wheel rollout'], 'AB_WHEEL_ROLLOUT', 'reps', 'core'],
-    ['mountain-climbers', 'Mountain climbers', [], 'MOUNTAIN_CLIMBER', 'reps', 'core'],
-    // Conditie
-    ['roeiergometer', 'Roeiergometer', ['Rowing machine', 'Roeimachine', 'Roeien op de ergometer'], 'ROWING_MACHINE', 'sec', 'conditie'],
-    ['touwtjespringen', 'Touwtjespringen', ['Jump rope', 'Springtouw'], 'JUMP_ROPE', 'sec', 'conditie'],
-    ['burpees', 'Burpees', [], 'BURPEE', 'reps', 'conditie'],
-    ['kettlebell-swing', 'Kettlebell swing', ['KB swing'], 'KETTLEBELL_SWING', 'reps', 'conditie'],
-    ['farmers-walk', "Farmer's walk", ['Farmers carry', 'Boerenwandeling'], 'FARMERS_WALK', 'sec', 'conditie'],
-    ['box-jumps', 'Box jumps', [], 'BOX_JUMP', 'reps', 'conditie'],
-  ]
+  // Per Strava-code: [zoekwoorden (meestal eerst de Nederlandse naam), eenheid, groep].
+  // Alleen toevoegen, niet weghalen of verplaatsen: oude logs worden op deze woorden herkend.
+  const ZOEKWOORDEN = {
+    BARBELL_BENCH_PRESS: [['Bankdrukken', 'Bench press', 'Barbell bench press', 'Bankdrukken barbell'], 'reps', 'borst'],
+    DUMBBELL_BENCH_PRESS: [['Bankdrukken dumbbells', 'Dumbbell bench press', 'Dumbbell press'], 'reps', 'borst'],
+    INCLINE_BARBELL_BENCH_PRESS: [['Schuin bankdrukken', 'Incline bench press', 'Incline barbell bench press'], 'reps', 'borst'],
+    INCLINE_DUMBBELL_BENCH_PRESS: [['Schuin bankdrukken dumbbells', 'Incline dumbbell press', 'Incline dumbbell bench press'], 'reps', 'borst'],
+    MACHINE_CHEST_PRESS: [['Chest press machine', 'Chest press', 'Borstpress', 'Machine chest press'], 'reps', 'borst'],
+    PUSH_UP_GENERIC: [['Opdrukken', 'Push-ups', 'Push up'], 'reps', 'borst'],
+    CHEST_DIP: [['Dips', 'Chest dips', 'Dippen'], 'reps', 'borst'],
+    DUMBBELL_FLYE: [['Flyes dumbbells', 'Dumbbell flyes', 'Dumbbell fly'], 'reps', 'borst'],
+    CABLE_CROSSOVER: [['Cable fly', 'Cable crossover', 'Kabel flyes'], 'reps', 'borst'],
+    PEC_DECK_BUTTERFLY: [['Pec deck', 'Butterfly', 'Pec deck machine'], 'reps', 'borst'],
+    PULL_UP_GENERIC: [['Optrekken', 'Pull-ups', 'Pull up'], 'reps', 'rug'],
+    MACHINE_ASSISTED_PULL_UP: [['Optrekken met hulp', 'Assisted pull-up', 'Optrekmachine'], 'reps', 'rug'],
+    LAT_PULLDOWN: [['Lat pulldown', 'Lat pull down', 'Pulldown'], 'reps', 'rug'],
+    SEATED_CABLE_ROW: [['Kabelroeien', 'Seated cable row', 'Cable row', 'Roeien aan de kabel'], 'reps', 'rug'],
+    DUMBBELL_ROW: [['Roeien dumbbell', 'Dumbbell row', 'Eenarmig roeien', 'One arm dumbbell row'], 'reps', 'rug'],
+    BENT_OVER_BARBELL_ROW: [['Voorovergebogen roeien', 'Barbell row', 'Bent over row', 'Bent over barbell row'], 'reps', 'rug'],
+    MACHINE_SEATED_ROW: [['Roeien machine', 'Seated row machine', 'Machine row'], 'reps', 'rug'],
+    FACE_PULL: [['Face pulls', 'Facepull'], 'reps', 'rug'],
+    BACK_EXTENSION: [['Rugstrekken', 'Back extension', 'Hyperextension'], 'reps', 'rug'],
+    BARBELL_DEADLIFT: [['Deadlift', 'Barbell deadlift', 'Conventional deadlift'], 'reps', 'rug'],
+    ROMANIAN_DEADLIFTS: [['Roemeense deadlift', 'Romanian deadlift', 'RDL'], 'reps', 'rug'],
+    SINGLE_LEG_ROMANIAN_DEADLIFTS: [['Eenbenige Roemeense deadlift', 'Single leg RDL', 'Single leg romanian deadlift'], 'reps', 'rug'],
+    DEAD_HANG: [['Hangen aan stang', 'Dead hang', 'Hangen'], 'sec', 'rug'],
+    SEATED_DUMBBELL_SHOULDER_PRESS: [['Schouderdrukken dumbbells', 'Dumbbell shoulder press', 'Seated dumbbell shoulder press'], 'reps', 'schouders'],
+    OVERHEAD_BARBELL_PRESS: [['Schouderdrukken barbell', 'Overhead press', 'OHP', 'Military press'], 'reps', 'schouders'],
+    MACHINE_SEATED_SHOULDER_PRESS: [['Schouderdrukken machine', 'Shoulder press machine', 'Machine shoulder press'], 'reps', 'schouders'],
+    LATERAL_RAISE_GENERIC: [['Lateral raises', 'Zijwaarts heffen', 'Side raises', 'Dumbbell lateral raise'], 'reps', 'schouders'],
+    DUMBBELL_REAR_DELT_FLY: [['Reverse fly', 'Rear delt fly', 'Reverse flyes'], 'reps', 'schouders'],
+    DUMBBELL_SHRUG: [['Shrugs', 'Schouderophalen', 'Dumbbell shrugs'], 'reps', 'schouders'],
+    CURL_GENERIC: [['Biceps curls', 'Curls', 'Bicep curl', 'Dumbbell curls'], 'reps', 'armen'],
+    DUMBBELL_HAMMER_CURL: [['Hammer curls'], 'reps', 'armen'],
+    CABLE_TRICEPS_PUSHDOWN: [['Triceps pushdown', 'Triceps pressdown', 'Cable pushdown'], 'reps', 'armen'],
+    OVERHEAD_DUMBBELL_TRICEPS_EXTENSION: [['Triceps extension boven je hoofd', 'Overhead triceps extension', 'Triceps overhead'], 'reps', 'armen'],
+    SKULL_CRUSHER: [['Skull crushers', 'Skullcrusher'], 'reps', 'armen'],
+    BARBELL_BACK_SQUAT: [['Squat', 'Back squat', 'Barbell squat', 'Squatten'], 'reps', 'benen'],
+    GOBLET_SQUAT: [['Goblet squat'], 'reps', 'benen'],
+    BARBELL_FRONT_SQUAT: [['Front squat'], 'reps', 'benen'],
+    MACHINE_LEG_PRESS: [['Leg press', 'Beenpers'], 'reps', 'benen'],
+    MACHINE_LEG_EXTENSION: [['Leg extension', 'Beenstrekken', 'Quad extension'], 'reps', 'benen'],
+    MACHINE_LEG_CURL_SEATED: [['Leg curl', 'Hamstring curl', 'Beenbuigen'], 'reps', 'benen'],
+    LUNGE_GENERIC: [['Lunges', 'Uitvalspas', 'Uitvalspassen'], 'reps', 'benen'],
+    WALKING_LUNGE: [['Walking lunges', 'Wandelende uitvalspas'], 'reps', 'benen'],
+    DUMBBELL_SPLIT_SQUAT: [['Split squat', 'Dumbbell split squat'], 'reps', 'benen'],
+    DUMBBELL_BULGARIAN_SPLIT_SQUATS: [['Bulgarian split squat', 'Bulgaarse split squat'], 'reps', 'benen'],
+    STEP_UP: [['Step-ups', 'Opstappen'], 'reps', 'benen'],
+    STEP_DOWN: [['Step-downs', 'Afstappen'], 'reps', 'benen'],
+    SPANISH_SQUAT: [['Spanish squat'], 'reps', 'benen'],
+    WALL_SIT: [['Wall sit', 'Muurzit', 'Stoeltje tegen de muur'], 'sec', 'benen'],
+    NORDIC_CURL: [['Nordic curls', 'Nordic hamstring curl'], 'reps', 'benen'],
+    BARBELL_HIP_THRUST: [['Hip thrust', 'Barbell hip thrust'], 'reps', 'billen'],
+    GLUTE_BRIDGE: [['Bruggetje', 'Glute bridge', 'Bridge'], 'reps', 'billen'],
+    SINGLE_LEG_GLUTE_BRIDGE: [['Eenbenig bruggetje', 'Single leg glute bridge', 'Single leg bridge'], 'reps', 'billen'],
+    CLAMS: [['Clamshells', 'Clams', 'Schelpjes'], 'reps', 'billen'],
+    LATERAL_WALKS_WITH_BAND_AT_ANKLES: [['Monster walk', 'Band walk', 'Lateral band walk', 'Zijwaarts lopen met band'], 'reps', 'billen'],
+    MACHINE_HIP_ABDUCTION: [['Abductie machine', 'Hip abduction machine', 'Abductor machine'], 'reps', 'billen'],
+    MACHINE_HIP_ADDUCTION: [['Adductie machine', 'Hip adduction machine', 'Adductor machine'], 'reps', 'billen'],
+    HIP_AIRPLANE: [['Hip airplane'], 'reps', 'billen'],
+    SL_COPENHAGEN_PLANK: [['Copenhagen plank', 'Copenhagen', 'Kopenhagen plank'], 'sec', 'billen'],
+    CALF_RAISE_GENERIC: [['Kuitheffen', 'Calf raises', 'Standing calf raise'], 'reps', 'kuiten'],
+    SINGLE_LEG_STANDING_CALF_RAISE: [['Eenbenig kuitheffen', 'Single leg calf raise'], 'reps', 'kuiten'],
+    BENT_KNEE_CALF_RAISE: [['Kuitheffen met gebogen knie', 'Bent knee calf raise', 'Soleus raise'], 'reps', 'kuiten'],
+    FLOATING_HEEL_DROP: [['Hielzakken', 'Heel drops', 'Eccentric heel drop', 'Excentrisch hielzakken'], 'reps', 'kuiten'],
+    TIBIALIS_RAISE: [['Tibialis raises', 'Tib raises', 'Voorvoet optrekken'], 'reps', 'kuiten'],
+    PLANK_GENERIC: [['Plank', 'Planken'], 'sec', 'core'],
+    SIDE_PLANK: [['Zijplank', 'Side plank'], 'sec', 'core'],
+    DEADBUG: [['Dead bug'], 'reps', 'core'],
+    BIRD_DOG: [['Bird dog'], 'reps', 'core'],
+    CRUNCH: [['Crunches', 'Buikspieroefening'], 'reps', 'core'],
+    HANGING_KNEE_RAISE: [['Knieheffen hangend', 'Hanging knee raise'], 'reps', 'core'],
+    HANGING_LEG_RAISE: [['Beenheffen hangend', 'Hanging leg raise'], 'reps', 'core'],
+    RUSSIAN_TWIST: [['Russian twist'], 'reps', 'core'],
+    PALLOF_PRESS: [['Pallof press'], 'reps', 'core'],
+    AB_WHEEL_ROLLOUT: [['Ab wheel', 'Ab rollout', 'Ab wheel rollout'], 'reps', 'core'],
+    MOUNTAIN_CLIMBER: [['Mountain climbers'], 'reps', 'core'],
+    ROWING_MACHINE: [['Roeiergometer', 'Rowing machine', 'Roeimachine', 'Roeien op de ergometer'], 'sec', 'conditie'],
+    JUMP_ROPE: [['Touwtjespringen', 'Jump rope', 'Springtouw'], 'sec', 'conditie'],
+    BURPEE: [['Burpees'], 'reps', 'conditie'],
+    KETTLEBELL_SWING: [['Kettlebell swing', 'KB swing'], 'reps', 'conditie'],
+    FARMERS_WALK: [["Farmer's walk", 'Farmers carry', 'Boerenwandeling'], 'sec', 'conditie'],
+    BOX_JUMP: [['Box jumps'], 'reps', 'conditie'],
+    SIDE_LYING_LEG_RAISE: [['Zijliggende abductie', 'Zijliggend been heffen', 'Side lying leg raise'], 'reps', 'billen'],
+    ROW_GENERIC: [['Roeien'], 'reps', 'rug'],
+    CLOSE_GRIP_CHIN_UP: [['Chin-ups', 'Chin up'], 'reps', 'rug'],
+    BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH: [['Superman met arm en been'], 'reps', 'rug'],
+  }
 
   // Spiergroepen, in de volgorde waarin Tarapp ze toont.
   const GROEPEN = Object.freeze([
@@ -143,31 +139,6 @@
   const OP_TIJD = /(HOLD|PLANK|WALL_SIT|DEAD_HANG|BAR_HOLDS|CARRY|FARMERS_WALK|OVERHEAD_WALK|STRETCH|POSE|JUMP_ROPE|ROWING_MACHINE|SKI_ERG|ASSAULT_BIKE|STAIRMASTER|^RUNNING$|BATTLE_ROPES)/
   const GEEN_TIJD = /(PUSH_UP|SHOULDER_TAP|ARM_RAISE|TWIST|PULL_THROUGH|LEG_RAISE|HIP_FLEXION|JACKKNIFE)/
 
-  const eigen = RIJEN.map(([id, naam, alias, strava, eenheid, groep]) =>
-    Object.freeze({ id, naam, alias: Object.freeze(alias), strava, eenheid, groep, eigen: true }),
-  )
-  const SC = globalThis.TarappStravaCodes
-  const stravaRest = []
-  if (SC) {
-    const bezet = new Set(eigen.map((o) => o.strava))
-    for (const [sgroep, codes] of Object.entries(SC.groepen))
-      for (const code of codes) {
-        if (bezet.has(code)) continue
-        bezet.add(code)
-        stravaRest.push(
-          Object.freeze({
-            id: `strava-${code.toLowerCase().replace(/_/g, '-')}`,
-            naam: SC.label(code),
-            alias: Object.freeze([]),
-            strava: code,
-            eenheid: OP_TIJD.test(code) && !GEEN_TIJD.test(code) ? 'sec' : 'reps',
-            groep: UITZONDERING[code] || STRAVA_GROEP[sgroep] || 'heel-lichaam',
-            eigen: false,
-          }),
-        )
-      }
-  }
-
   // Vergelijkingssleutel voor een naam: kleine letters, zonder accenten, leestekens en spaties, en per
   // woord zonder meervoud-s. Zo zijn "Push-ups", "push up" en "Pushups" hetzelfde, en "Squats" = "Squat".
   function normaliseer(naam) {
@@ -183,35 +154,72 @@
       .join('')
   }
 
-  // Eerst de eigen oefeningen; een Strava-oefening waarvan de naam al bezet is (zoals BARBELL_SQUAT naast
-  // "Squat", of THRUSTERS naast THRUSTER) is een synoniem en komt niet in de lijst. In de koppelkiezer van
-  // de Strava-koppeling blijven alle codes wel te kiezen.
+  // Eén oefening per Strava-code, met Strava's naam. Twee codes met dezelfde naam (THRUSTER en THRUSTERS,
+  // STEP_UP en STEP_UPS) zijn synoniemen: één blijft, en dan die met zoekwoorden (dus STEP_UP). Zoekwoorden komen pas daarna,
+  // op wat nog vrij is.
+  const SC = globalThis.TarappStravaCodes
   const OP_SLEUTEL = new Map()
+  const OP_CODE = new Map()
   const lijst = []
-  for (const o of [...eigen, ...stravaRest]) {
-    const sleutels = [o.naam, ...o.alias].map(normaliseer)
-    if (!o.eigen && OP_SLEUTEL.has(sleutels[0])) continue
-    for (const k of sleutels) if (!OP_SLEUTEL.has(k)) OP_SLEUTEL.set(k, o)
-    lijst.push(o)
+  if (SC)
+    for (const eerst of [true, false])
+    for (const [sgroep, codes] of Object.entries(SC.groepen))
+      for (const code of codes) {
+        if (OP_CODE.has(code) || !!ZOEKWOORDEN[code] !== eerst) continue
+        const naam = SC.label(code)
+        const k = normaliseer(naam)
+        if (OP_SLEUTEL.has(k)) continue
+        const [woorden = [], eenheid, groep] = ZOEKWOORDEN[code] || []
+        const o = {
+          id: code,
+          naam,
+          ook: '',
+          alias: Object.freeze([...woorden]),
+          strava: code,
+          eenheid: eenheid || (OP_TIJD.test(code) && !GEEN_TIJD.test(code) ? 'sec' : 'reps'),
+          groep: groep || UITZONDERING[code] || STRAVA_GROEP[sgroep] || 'heel-lichaam',
+          vaak: !!ZOEKWOORDEN[code],
+        }
+        OP_SLEUTEL.set(k, o)
+        OP_CODE.set(code, o)
+        lijst.push(o)
+      }
+  for (const o of lijst) for (const w of o.alias) if (!OP_SLEUTEL.has(normaliseer(w))) OP_SLEUTEL.set(normaliseer(w), o)
+  // "Ook bekend als" (vaak de Nederlandse naam) die Tarapp erbij toont: het eerste zoekwoord dat echt bij deze oefening hoort en anders
+  // is dan Strava's naam ("Squat" hoort bij Strava's Squat, dus niet bij Barbell back squat).
+  for (const o of lijst) {
+    o.ook = o.alias.find((w) => OP_SLEUTEL.get(normaliseer(w)) === o && normaliseer(w) !== normaliseer(o.naam)) || ''
+    Object.freeze(o)
   }
   const LIJST = Object.freeze(lijst)
 
-  /** Per spiergroep: eerst de eigen (Nederlandse) oefeningen, daarna de rest op alfabet. */
+  /** Per spiergroep: eerst de veelgebruikte (met Nederlandse naam), daarna de rest, elk op alfabet. */
   const perGroep = () =>
     GROEPEN.map((g) => {
       const os = LIJST.filter((o) => o.groep === g.id)
-      const abc = (a, b) => a.naam.localeCompare(b.naam, 'nl')
-      return { ...g, oefeningen: [...os.filter((o) => o.eigen).sort(abc), ...os.filter((o) => !o.eigen).sort(abc)] }
+      const abc = (a, b) => a.naam.localeCompare(b.naam, 'en')
+      return { ...g, oefeningen: [...os.filter((o) => o.vaak).sort(abc), ...os.filter((o) => !o.vaak).sort(abc)] }
     }).filter((g) => g.oefeningen.length)
 
-  /** De bibliotheekoefening bij een naam (of alias), of null. */
-  const zoek = (naam) => OP_SLEUTEL.get(normaliseer(naam)) || null
+  /**
+   * De Strava-oefening bij een naam, Nederlandse naam of andere schrijfwijze, of null. Lukt het niet, dan
+   * zonder toevoeging: "Pull-ups · trekken 1", "Squat (zwaar)" en "Lunges – per been" worden ook herkend.
+   */
+  function zoek(naam) {
+    const hele = OP_SLEUTEL.get(normaliseer(naam))
+    if (hele) return hele
+    const kern = String(naam ?? '').split(/\s[·•—–-]\s|\s\(|:/)[0]
+    return kern && kern !== naam ? OP_SLEUTEL.get(normaliseer(kern)) || null : null
+  }
 
-  /** Wat telt als "dezelfde oefening" (voor vorige keer): de bibliotheek-id, anders de genormaliseerde naam. */
+  /** De oefening bij een Strava-code (ook een synoniem-code zoals THRUSTERS), of null. */
+  const opCode = (code) => OP_CODE.get(code) || (SC?.bestaat(code) ? OP_SLEUTEL.get(normaliseer(SC.label(code))) || null : null)
+
+  /** Wat telt als "dezelfde oefening" (voor vorige keer): de Strava-code, anders de genormaliseerde naam. */
   const sleutel = (naam) => {
     const o = zoek(naam)
     return o ? `lib:${o.id}` : `naam:${normaliseer(naam)}`
   }
 
-  globalThis.TarappOefeningen = Object.freeze({ LIJST, GROEPEN, perGroep, normaliseer, zoek, sleutel })
+  globalThis.TarappOefeningen = Object.freeze({ LIJST, GROEPEN, perGroep, normaliseer, zoek, opCode, sleutel })
 })()

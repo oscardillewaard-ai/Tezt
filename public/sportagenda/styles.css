@@ -3670,3 +3670,16 @@ body.is-dragging .toast {
 .ex-group[hidden] {
   display: none;
 }
+.ex-strava {
+  font-size: 0.85rem;
+  margin: 0.15rem 0 0.35rem;
+}
+.ex-strava:empty {
+  display: none;
+}
+.ex-strava .linkbtn {
+  font-size: inherit;
+}
+.ex-link-slot:empty {
+  display: none;
+}
