@@ -610,6 +610,7 @@ const CHANGELOG = [
     items: [
       '🏅 De oefeningenlijst is nu precies die van Strava, met Strava\'s namen. Zoeken op de Nederlandse naam werkt nog steeds: "Bankdrukken" vindt Barbell bench press',
       '🔗 In je schema\'s zie je per oefening bij welke Strava-oefening hij hoort. Herkent Tarapp hem niet, tik dan op "Kies de Strava-oefening". Je eigen naam blijft gewoon staan',
+      '🗂️ Schema\'s is opgeruimd: je schema\'s bovenaan, met 📅 Plannen om er een in je agenda te zetten. Lopende blokken zijn ingeklapt. Terug naar 5 km en Trainingsblok laden staan nu onder Meer › Trainingsplannen',
     ],
   },
   {
@@ -1814,27 +1815,24 @@ function renderSchemas() {
   const items = state.templates
     .map(
       (t) => `
-      <div class="list-item">
+      <div class="list-item tpl-item">
         <button class="grow" data-action="edit-template" data-id="${t.id}">
           <div class="s-title">${esc(t.name)}</div>
           <div class="s-meta">${t.exercises.length} oefeningen · ${esc(t.exercises.map((e) => (e.superset ? '+ ' : '') + e.name).join(', ').replaceAll(', + ', ' + '))}</div>
         </button>
-        <span class="muted">›</span>
+        <button type="button" class="btn tpl-plan" data-action="template-plan" data-id="${t.id}" aria-label="${esc(t.name)} in je agenda zetten">📅 Plannen</button>
       </div>`,
     )
     .join('')
+  const lopend = renderBlockCards() + (activePlan() ? renderPlanCard({ ingeklapt: true }) : '')
   return `
-    ${renderBlockCards()}
-    ${renderPlanCard()}
-    <section class="card">
-      <h2>📥 Trainingsblok laden</h2>
-      <p class="muted">Heb je een weekschema met krachtschema's als JSON-bestand? Laad het in, dan zet Tarapp alles in je agenda.</p>
-      <button class="btn block" data-action="block-load">Trainingsblok laden</button>
-    </section>
+    <p class="muted schemas-intro">Maak hier je schema's en zet ze in je agenda. In een training vink je dan per oefening af wat je gedaan hebt.</p>
     <section class="card">
       ${items || '<div class="muted">Nog geen schema\'s. Tik op + om er een te maken.</div>'}
     </section>
-    <p class="muted">Koppel een schema aan een training in je agenda, dan kun je per oefening afvinken wat je gedaan hebt.</p>`
+    <button type="button" class="btn block" data-action="template-new">+ Nieuw schema</button>
+    ${lopend ? `<h3 class="pref-head">In je agenda</h3>${lopend}` : ''}
+    <button type="button" class="linkbtn schemas-more" data-action="goto-plannen">Trainingsblok laden of Terug naar 5 km? Dat staat onder Meer ›</button>`
 }
 
 // ---------- Meer ----------
@@ -1858,6 +1856,16 @@ const MORE_PAGES = {
   herinneringen: { title: 'Herinneringen', render: () => renderRemindersCard() },
   overzicht: { title: 'Overzicht', render: () => renderOverview() },
   account: { title: 'Account', render: () => '<div id="account-root"><p class="muted">Laden…</p></div>' },
+  plannen: {
+    title: 'Trainingsplannen',
+    render: () => `
+      ${renderPlanCard()}
+      <section class="card">
+        <h2>📥 Trainingsblok laden</h2>
+        <p class="muted">Heb je een weekschema met krachtschema's als JSON-bestand? Laad het in, dan zet Tarapp alles in je agenda.</p>
+        <button class="btn block" data-action="block-load">Trainingsblok laden</button>
+      </section>`,
+  },
   profiel: { title: 'Profiel', render: () => renderProfielCard() },
   coach: { title: 'Coach', render: () => renderCoachPagina() },
   meldingen: { title: 'Meldingen', render: () => renderMeldingenPagina() },
@@ -2238,6 +2246,7 @@ function renderMore() {
       ${PROF ? row({ page: 'profiel', icon: 'smiley', color: '#db2777', label: 'Profiel', sub: 'Wie gebruikt Tarapp · hartslagzones', value: appProfiel() ? profielNaam() : '' }) : ''}
       ${PROF ? row({ page: 'coach', icon: 'ster', color: '#0d9488', label: 'Coach', sub: 'Coachkoppeling en ochtend-check-in aan of uit', value: coachAan() ? 'Aan' : 'Uit' }) : ''}
       ${voedingTonen() ? row({ page: 'overzicht', icon: 'overzicht', color: '#7c3aed', label: 'Overzicht', sub: 'Je weken, minuten per activiteit, scheenpijn' }) : ''}
+      ${row({ page: 'plannen', icon: 'doos', color: '#0891b2', label: 'Trainingsplannen', sub: 'Terug naar 5 km · trainingsblok laden', value: activePlan() || state.blocks.length ? 'Actief' : '' })}
       ${row({ page: 'activiteiten', icon: 'hardlopen', color: '#ea580c', label: 'Activiteiten', value: String(nTypes) })}
       ${row({ page: 'horloge', icon: 'horloge', color: '#10b981', label: 'Horloge (Zepp)', value: icu ? 'Gekoppeld' : 'Niet gekoppeld' })}
       ${row({ page: 'meldingen', icon: 'bel', color: '#dc2626', label: 'Meldingen', sub: [coachAan() && 'check-in', gewichtMeldingAan() && 'gewicht', coachAan() && 'werkdag'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()).replace(/, ([^,]+)$/, ' en $1') || 'Voor check-in en werkdag (coachkoppeling)', value: meldingenStand().aan ? 'Aan' : '' })}
@@ -2380,7 +2389,7 @@ sheet.addEventListener('click', (e) => {
   if (e.target === sheet) closeSheet()
 })
 
-function openSessionSheet(session, date) {
+function openSessionSheet(session, date, preset = {}) {
   const isNew = !session
   const s = session || {
     typeId: state.types.find((t) => !t.hidden)?.id,
@@ -2389,6 +2398,7 @@ function openSessionSheet(session, date) {
     duration: '',
     templateId: '',
     note: '',
+    ...preset,
   }
   const typeOptions = state.types
     .filter((t) => !t.hidden || t.id === s.typeId)
@@ -4052,7 +4062,7 @@ function openPlanSheet() {
   sheet.querySelector('#cancel').onclick = closeSheet
 }
 
-function renderPlanCard() {
+function renderPlanCard({ ingeklapt = false } = {}) {
   const plan = activePlan()
   if (!plan) {
     return `
@@ -4075,9 +4085,14 @@ function renderPlanCard() {
     : next
       ? `Begint ${shortDate(fromKey(next.date))} met ${weekName(next.planWeek)}`
       : 'Alles gedaan! 🎉'
+  const tag = ingeklapt ? 'details' : 'section'
   return `
-    <section class="card plan-card">
-      <h2>🏃 Terug naar 5 km</h2>
+    <${tag} class="card plan-card ${ingeklapt ? 'fold-card' : ''}">
+      ${
+        ingeklapt
+          ? `<summary><span class="fold-title">🏃 Terug naar 5 km</span><span class="fold-sub">${status}</span>${miniProgress(doneRuns, runs.length)}</summary>`
+          : '<h2>🏃 Terug naar 5 km</h2>'
+      }
       <p>${esc(v.short)}${plan.twice ? ' · 2× per week lopen' : ''} · ${status}</p>
       <p class="muted"><span class="plan-badge">5K</span> Trainingen uit het plan herken je aan de paarse streep.</p>
       <div class="progress"><div style="width:${runs.length ? Math.round((doneRuns / runs.length) * 100) : 0}%"></div></div>
@@ -4103,8 +4118,12 @@ function renderPlanCard() {
         <button class="btn" data-action="plan-new">Opnieuw plannen</button>
         <button class="btn danger" data-action="plan-remove">Uit agenda halen</button>
       </div>
-    </section>`
+    </${tag}>`
 }
+
+// Smal voortgangsbalkje met "3/20" voor een ingeklapte kaart.
+const miniProgress = (done, total) =>
+  `<span class="fold-progress" aria-label="${done} van ${total} gedaan"><span class="progress"><span style="width:${total ? Math.round((done / total) * 100) : 0}%"></span></span>${done}/${total}</span>`
 
 // ---------- Horloge: Zepp via Intervals.icu ----------
 // Zepp (Amazfit) heeft geen open API, maar koppelt sinds Zepp OS 5 met
@@ -5043,12 +5062,12 @@ function renderBlockCards() {
     const done = sessions.filter((s) => s.done).length
     const now = blockWeekAt(startOfWeek(new Date()))
     const race = b.race && raceText(b.race)
+    const deze = now?.block === b ? `Deze week: <strong>${esc(blockWeekText(now.week))}</strong>` : ''
     return `
-      <section class="card block-card">
-        <h2>📋 ${esc(b.naam)}</h2>
+      <details class="card block-card fold-card">
+        <summary><span class="fold-title">📋 ${esc(b.naam)}</span>${deze ? `<span class="fold-sub">${deze}</span>` : ''}${miniProgress(done, sessions.length)}</summary>
         ${b.periode ? `<p class="muted">${esc(b.periode)}</p>` : ''}
         ${race ? `<div class="race-box">🏁 <strong>${esc(race.line)}</strong><br>${esc(race.when)}${b.race.voorspeld ? ` · voorspeld ${esc(b.race.voorspeld)}` : ''}${b.race.doel ? `<br><span class="muted">${esc(b.race.doel)}</span>` : ''}</div>` : ''}
-        ${now?.block === b ? `<p>Deze week: <strong>${esc(blockWeekText(now.week))}</strong></p>` : ''}
         <div class="progress"><div style="width:${sessions.length ? Math.round((done / sessions.length) * 100) : 0}%"></div></div>
         <p class="muted">${done} van ${sessions.length} trainingen gedaan 💛</p>
         <p class="muted">Trainingen uit dit blok herken je aan de blauwgroene streep en het weeklabel, zoals <span class="block-badge">${esc(now?.block === b ? now.week.code : b.weeks[0]?.code || 'W1')}</span>.</p>
@@ -5058,7 +5077,7 @@ function renderBlockCards() {
         </details>
         ${b.source ? `<button class="btn block" data-action="block-refresh" data-id="${b.id}">🔄 Opnieuw inladen</button>` : ''}
         <button class="btn danger block" data-action="block-remove" data-id="${b.id}">Uit agenda halen</button>
-      </section>`
+      </details>`
   })
   return cards.join('')
 }
@@ -5698,6 +5717,18 @@ const actions = {
     if (s.done) afterTick(s)
   },
   'edit-template': (el) => openTemplateSheet(templateById(el.dataset.id)),
+  'template-new': () => openTemplateSheet(null),
+  // Schema in je agenda zetten: het gewone planscherm, met dit schema en Gym al gekozen.
+  'template-plan': (el) => {
+    const gym = state.types.find((t) => t.id === 'gym' && !t.hidden)
+    openSessionSheet(null, todayKey(), { templateId: el.dataset.id, ...(gym ? { typeId: gym.id } : {}) })
+  },
+  'goto-plannen': () => {
+    ui.tab = 'meer'
+    ui.morePage = 'plannen'
+    render()
+    window.scrollTo(0, 0)
+  },
   'view-menu': () => openViewSheet(),
   'set-reminder': (el) => {
     state.settings ||= {}

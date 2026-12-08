@@ -3683,3 +3683,78 @@ body.is-dragging .toast {
 .ex-link-slot:empty {
   display: none;
 }
+
+/* Schema's-tab: ingeklapte kaarten voor lopende blokken en het 5 km-plan */
+.fold-card > summary {
+  list-style: none;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+}
+.fold-card > summary::-webkit-details-marker {
+  display: none;
+}
+.fold-card > summary::after {
+  content: '›';
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  color: var(--muted);
+  font-size: 1.3rem;
+  transition: transform 0.2s;
+}
+.fold-card[open] > summary::after {
+  transform: rotate(90deg);
+}
+.fold-card[open] > summary {
+  margin-bottom: 8px;
+}
+.fold-title {
+  font-weight: 700;
+  font-size: 1.02rem;
+  line-height: 1.25;
+}
+.fold-sub {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.fold-progress {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+.fold-progress .progress {
+  flex: 1;
+  height: 6px;
+  margin: 0;
+  display: block;
+}
+.fold-progress .progress > span {
+  display: block;
+  height: 100%;
+  background: var(--done);
+  border-radius: 99px;
+}
+.schemas-intro {
+  margin: 4px 2px 10px;
+}
+.tpl-item .tpl-plan {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+}
+.schemas-more {
+  display: block;
+  margin: 18px auto 90px;
+  text-align: center;
+}
+.fold-card > .progress {
+  display: none;
+}

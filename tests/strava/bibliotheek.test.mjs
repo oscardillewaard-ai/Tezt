@@ -349,3 +349,27 @@ test('Tarapp: een eigen oefening koppelen aan een Strava-oefening, zonder de naa
     t.sluit()
   }
 })
+
+test("Tarapp: Schema's-tab plant een schema in, plannen staan onder Meer", () => {
+  const t = laadTarapp({ nu: NU })
+  try {
+    t.run(`
+      Object.assign(state.settings, { welcomed: true, seenVersion: 999, profiel: 'oscar' })
+      state.templates.push({ id: 'tp', name: 'Gym A', note: '', exercises: [] })
+      ui.tab = 'schemas'; render()
+    `)
+    const doc = t.w.document
+    assert.equal(doc.querySelector('[data-action="plan-new"]'), null, 'Terug naar 5 km staat niet meer op de Schema\'s-tab')
+    assert.equal(doc.querySelector('[data-action="block-load"]'), null)
+    doc.querySelector('[data-action="template-plan"][data-id="tp"]').click()
+    assert.equal(t.sheet().querySelector('[name="templateId"]').value, 'tp')
+    assert.equal(t.sheet().querySelector('[name="typeId"]:checked').value, 'gym')
+    t.run(`closeSheet()`)
+    doc.querySelector('[data-action="goto-plannen"]').click()
+    assert.ok(doc.querySelector('[data-action="plan-new"]'))
+    assert.ok(doc.querySelector('[data-action="block-load"]'))
+    assert.deepEqual(t.fouten, [])
+  } finally {
+    t.sluit()
+  }
+})
