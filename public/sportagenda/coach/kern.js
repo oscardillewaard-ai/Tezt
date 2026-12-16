@@ -293,13 +293,19 @@ export function regelsTekst(regels) {
  * - gewijzigd: bijwerken, behalve als de gebruiker hem zelf aanpaste/verschoof of hij al gedaan is;
  * - niet meer in het plan: weg, alleen als hij vandaag of later is, niet afgevinkt en niet zelf aangepast;
  * - eigen trainingen van de gebruiker (zonder bron 'coach') worden nooit aangeraakt.
+ * Met overschrijfEigen (de gebruiker gaf akkoord op het nieuwe plan) wint de coach ook bij trainingen die de
+ * gebruiker zelf aanpaste of verschoof. Afgevinkte trainingen en een rood-wissel wegens pijn blijven altijd staan.
  * Geeft nieuwe lijsten terug (de invoer blijft ongewijzigd) en een telling voor de melding.
  * Id's zijn vast (c_<coachId>, coachplan_<profiel>), zodat twee apparaten van dezelfde persoon hetzelfde maken.
  */
 export const coachSessieId = (coachId) => `c_${coachId}`
 export const coachBlokId = (profiel) => `coachplan_${profiel || 'eigen'}`
 
-export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, profiel = plan.profiel } = {}) {
+/** Door het verkeerslicht (rood, pijn) gewisseld: nooit overschrijven, ook niet met akkoord. */
+const pijnWissel = (s) => s?.coachStatus?.status === 'aangepast' && s.coachStatus.reden === 'pijn'
+const eigenBeschermd = (s, overschrijfEigen) => doorGebruikerAangepast(s) && (!overschrijfEigen || pijnWissel(s))
+
+export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, profiel = plan.profiel, overschrijfEigen = false } = {}) {
   const vanaf = maandag(vandaag)
   const oudBlok = blocks.find((b) => b.bron === 'coach' && (!profiel || !b.profiel || b.profiel === profiel))
   const blok = {
@@ -318,7 +324,7 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
     regels: regelsTekst(plan.regels),
     templateIds: oudBlok?.templateIds || [],
   }
-  const telling = { nieuw: 0, aangepast: 0, vervallen: 0, behouden: 0 }
+  const telling = { nieuw: 0, aangepast: 0, vervallen: 0, behouden: 0, overschreven: 0 }
   const wijzigingen = []
   const inPlan = new Set(plan.sessies.map((n) => n.coachId))
   const bestaand = new Map(sessions.filter((s) => s.bron === 'coach' && s.coachId).map((s) => [s.coachId, s]))
@@ -332,10 +338,10 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
       uit.push(s) // wordt hieronder eventueel vervangen door een bijgewerkte kopie
       continue
     }
-    const magWeg = !isGeschiedenis(s) && s.date >= vandaag && !doorGebruikerAangepast(s)
+    const magWeg = !isGeschiedenis(s) && s.date >= vandaag && !eigenBeschermd(s, overschrijfEigen)
     if (magWeg) {
       telling.vervallen++
-      wijzigingen.push({ soort: 'vervallen', titel: s.title, datum: s.date })
+      wijzigingen.push({ soort: 'vervallen', titel: s.title, datum: s.date, eigen: doorGebruikerAangepast(s) || undefined })
     } else uit.push(s)
   }
   for (const n of plan.sessies) {
@@ -351,6 +357,13 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
       continue
     }
     const i = uit.indexOf(s)
+    if (overschrijfEigen && doorGebruikerAangepast(s) && !isGeschiedenis(s) && !pijnWissel(s)) {
+      const { aangepast: _weg, ...rest } = s
+      uit[i] = { ...rest, ...velden, blockId: blok.id, blockWeek: n.week, coachBasis: basisVan(velden), coachInfo: info }
+      telling.overschreven++
+      wijzigingen.push({ soort: 'overschreven', titel: velden.title, datum: velden.date, was: s.date !== velden.date ? s.date : undefined })
+      continue
+    }
     if (doorGebruikerAangepast(s)) {
       uit[i] = { ...s, aangepast: true, blockId: blok.id, coachInfo: info }
       telling.behouden++
@@ -373,7 +386,7 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
 
 /** "3 nieuw · 2 aangepast · 1 vervallen" (alleen wat er is). */
 export function tellingTekst(t) {
-  return [t.nieuw ? `${t.nieuw} nieuw` : '', t.aangepast ? `${t.aangepast} aangepast` : '', t.vervallen ? `${t.vervallen} vervallen` : ''].filter(Boolean).join(' · ')
+  return [t.nieuw ? `${t.nieuw} nieuw` : '', t.aangepast || t.overschreven ? `${(t.aangepast || 0) + (t.overschreven || 0)} aangepast` : '', t.vervallen ? `${t.vervallen} vervallen` : ''].filter(Boolean).join(' · ')
 }
 
 // ---------- Verkeerslicht ----------

@@ -97,7 +97,12 @@ export function ophalen() {
 
 const typeInfo = (id) => K.COACH_EXTRA_TYPES.find((t) => t.id === id) || { id, name: groot(id), emoji: '⭐' }
 
-/** Nieuw plan (antwoord van /coach/plan) in de agenda zetten. */
+/**
+ * Nieuw plan (antwoord van /coach/plan). Het gaat niet meteen de agenda in: het wacht op jouw akkoord
+ * (kaart bovenaan Coach + melding). Na "Toepassen" wint de coach ook bij trainingen die je zelf aanpaste of
+ * verschoof; afgevinkte trainingen en een rood-wissel wegens pijn blijven altijd staan.
+ * Het allereerste plan en een plan dat niets aan je trainingen verandert, gaan zonder vraag door.
+ */
 export function pasPlanToe({ etag, plan, fout }) {
   const vorige = lees(LS.plan, {}) || {}
   if (!plan) {
@@ -117,9 +122,42 @@ export function pasPlanToe({ etag, plan, fout }) {
   // Deze versie staat er al (ook als een ander apparaat hem al toepaste: blokken gaan mee met de account-sync).
   if (blok && !K.isNieuwer(n.versie, blok.versie)) {
     schrijf(LS.plan, { ...vorige, etag, versie: blok.versie, naam: n.naam, fout: null })
+    wachtend()
     return null
   }
-  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel() })
+  const voorbeeld = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen: true })
+  // Eerste plan (koppeling net aan, nog geen coachblok): er is niets van jou om te vervangen, dus meteen erin.
+  if (!blok) {
+    schrijf(LS.wacht, null)
+    return voerDoor(n, etag, waarschuwingen)
+  }
+  if (!voorbeeld.wijzigingen.length) {
+    schrijf(LS.wacht, null)
+    return voerDoor(n, etag, waarschuwingen, { stil: true })
+  }
+  schrijf(LS.wacht, { plan, etag, versie: n.versie, naam: n.naam, binnen: Date.now() })
+  schrijf(LS.plan, { ...vorige, etag, fout: null })
+  const t = K.tellingTekst(voorbeeld.telling)
+  melding(t ? `Nieuw schema van je coach: ${t}` : 'Nieuw schema van je coach', 'Bekijken', openVoorstel)
+  return null
+}
+
+/** Plan dat op akkoord wacht (of null). Is er inmiddels een even nieuwe versie toegepast, dan vervalt het. */
+export function wachtend() {
+  const w = lees(LS.wacht)
+  if (!w?.plan || !ctx) return null
+  const blok = ctx.getState().blocks.find((b) => b.bron === 'coach')
+  if (blok && !K.isNieuwer(w.versie, blok.versie)) {
+    schrijf(LS.wacht, null)
+    return null
+  }
+  return w
+}
+
+/** Plan echt in de agenda zetten. */
+function voerDoor(n, etag, waarschuwingen = [], { overschrijfEigen = false, stil = false } = {}) {
+  const st = ctx.getState()
+  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen })
   for (const id of new Set(r.sessions.filter((s) => s.bron === 'coach').map((s) => s.typeId))) ctx.zorgVoorType(typeInfo(id))
   st.sessions = r.sessions
   st.blocks = r.blocks
@@ -127,9 +165,74 @@ export function pasPlanToe({ etag, plan, fout }) {
   schrijf(LS.plan, { etag, versie: n.versie, naam: n.naam, opgehaald: Date.now(), telling: r.telling, wijzigingen: r.wijzigingen, waarschuwingen, fout: null })
   for (const w of waarschuwingen) console.warn(w)
   ctx.render()
-  const t = K.tellingTekst(r.telling)
-  melding(t ? `Coach heeft je schema bijgewerkt: ${t}` : 'Coach heeft je schema bijgewerkt', 'Bekijk', openWijzigingen)
+  if (!stil) {
+    const t = K.tellingTekst(r.telling)
+    melding(t ? `Coach heeft je schema bijgewerkt: ${t}` : 'Coach heeft je schema bijgewerkt', 'Bekijk', openWijzigingen)
+  }
   return r
+}
+
+const SOORT = {
+  nieuw: '➕ Nieuw',
+  aangepast: '✏️ Aangepast',
+  overschreven: '✏️ Jouw versie wordt vervangen',
+  vervallen: '➖ Vervalt',
+  behouden: '📌 Jouw versie blijft',
+}
+const wijzigingLijst = (w, soort = SOORT) =>
+  `<ul class="coach-lijst">${w
+    .map(
+      (x) =>
+        `<li><span class="coach-soort ${x.soort}">${x.soort === 'vervallen' && x.eigen ? '➖ Vervalt (jij had hem aangepast)' : soort[x.soort] || ctx.esc(x.soort)}</span> ${ctx.esc(korteDatum(x.datum))} · ${ctx.esc(x.titel || '')}${x.was ? ` <span class="muted">(was ${ctx.esc(korteDatum(x.was))})</span>` : ''}</li>`,
+    )
+    .join('')}</ul>`
+
+/** Het wachtende plan bekijken en toepassen (of later). */
+export function openVoorstel() {
+  const w = wachtend()
+  if (!w) return ctx.showToast('Er wacht geen nieuw schema.')
+  let n
+  try {
+    n = K.normaliseerPlan(w.plan, { waarschuw: () => {} })
+  } catch (e) {
+    schrijf(LS.wacht, null)
+    return ctx.showToast(`Het nieuwe schema kon niet gelezen worden: ${e.message}`)
+  }
+  const st = ctx.getState()
+  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen: true })
+  ctx.openSheet(
+    `
+    <form method="dialog">
+      <h2>📋 Nieuw schema van je coach</h2>
+      <p class="muted">${ctx.esc(n.naam || 'coachplan')}${w.binnen ? ` · binnen ${ctx.esc(tijdstip(w.binnen))}` : ''}</p>
+      ${r.wijzigingen.length ? wijzigingLijst(r.wijzigingen) : '<p class="muted">Geen wijzigingen in je trainingen.</p>'}
+      <p class="muted">Met Toepassen komt dit in je agenda, ook waar je zelf iets aanpaste of verschoof. Afgevinkte trainingen en een wissel naar fietsen wegens pijn blijven staan.</p>
+      <div class="actions">
+        <button type="button" class="btn" id="later">Later</button>
+        <button type="button" class="btn primary" id="toepassen">Toepassen</button>
+      </div>
+    </form>`,
+    () => {},
+  )
+  ctx.sheet.querySelector('#later').onclick = ctx.closeSheet
+  ctx.sheet.querySelector('#toepassen').onclick = () => {
+    ctx.closeSheet()
+    schrijf(LS.wacht, null)
+    voerDoor(n, w.etag, [], { overschrijfEigen: true })
+    stuurStatus()
+    tekenOpnieuw()
+  }
+}
+
+function voorstelHtml() {
+  const w = wachtend()
+  if (!w) return ''
+  return `
+    <section class="card coach-bericht coach-voorstel">
+      <div class="coach-kop"><span class="bericht-label">📋 Nieuw schema van je coach <span class="coach-badge">Wacht op jou</span></span>${w.binnen ? `<span class="muted">${ctx.esc(tijdstip(w.binnen))}</span>` : ''}</div>
+      <p class="coach-tekst">${ctx.esc(w.naam || 'Coachplan')}. Bekijk wat er verandert en kies of het in je agenda komt.</p>
+      <button type="button" class="btn primary" data-c="voorstel">Bekijken</button>
+    </section>`
 }
 
 /** Melding onderin met een eigen knop (de gewone toast kent alleen "Ongedaan maken"). */
@@ -149,7 +252,7 @@ function melding(tekst, knop, actie) {
 export function openWijzigingen() {
   const p = lees(LS.plan, {}) || {}
   const w = p.wijzigingen || []
-  const soort = { nieuw: '➕ Nieuw', aangepast: '✏️ Aangepast', vervallen: '➖ Vervallen', behouden: '📌 Jouw versie blijft' }
+  const soort = { ...SOORT, overschreven: '✏️ Aangepast (jouw versie vervangen)', vervallen: '➖ Vervallen' }
   ctx.openSheet(
     `
     <form method="dialog">
@@ -157,9 +260,7 @@ export function openWijzigingen() {
       <p class="muted">${p.naam ? `${ctx.esc(p.naam)} · ` : ''}${p.opgehaald ? `binnen ${ctx.esc(tijdstip(p.opgehaald))}` : ''}</p>
       ${
         w.length
-          ? `<ul class="coach-lijst">${w
-              .map((x) => `<li><span class="coach-soort ${x.soort}">${soort[x.soort] || ctx.esc(x.soort)}</span> ${ctx.esc(korteDatum(x.datum))} · ${ctx.esc(x.titel || '')}${x.was ? ` <span class="muted">(was ${ctx.esc(korteDatum(x.was))})</span>` : ''}</li>`)
-              .join('')}</ul>`
+          ? wijzigingLijst(w, soort)
           : '<p class="muted">Geen wijzigingen in je trainingen.</p>'
       }
       ${w.some((x) => x.soort === 'behouden') ? '<p class="muted">📌 Trainingen die je zelf aanpaste of verschoof, laat de coach staan. Hij ziet jouw versie.</p>' : ''}
@@ -324,7 +425,7 @@ export function stip() {
   const checkinOpen = ctx.checkinAan() && tijdNu() >= '04:00' && !checkinVan(dag())?.ochtend?.tijd
   const gelezen = new Set(lees(LS.gelezen, []) || [])
   const nieuwBericht = (lees(LS.berichten, {})?.berichten || []).some((b) => !gelezen.has(b.id))
-  return checkinOpen || werkdagOpen() || nieuwBericht || B.nieuweBriefing()
+  return checkinOpen || werkdagOpen() || nieuwBericht || !!wachtend() || B.nieuweBriefing()
 }
 
 // ---------- Werkdag (na werk, vanaf 15:00) ----------
@@ -361,7 +462,7 @@ export function mountVandaag(el, c) {
   const ci = checkinVan(dag())
   const tonenCheckin = ctx.checkinAan() && tijdNu() >= '04:00' && (!ci?.ochtend?.tijd || concept?.bewerken)
   if (tonenCheckin && !concept) concept = nieuwConcept()
-  el.innerHTML = (werkdagOpen() ? werkdagHtml() : '') + B.kaartHtml(ctx) + berichtenHtml() + (tonenCheckin ? checkinHtml() : lichtHtml(ci))
+  el.innerHTML = voorstelHtml() + (werkdagOpen() ? werkdagHtml() : '') + B.kaartHtml(ctx) + berichtenHtml() + (tonenCheckin ? checkinHtml() : lichtHtml(ci))
   B.koppelKaart(el, ctx)
   el.onclick = (e) => klikVandaag(e, el)
   ctx.naTekenen?.()
@@ -420,6 +521,7 @@ function klikVandaag(e, el) {
   }
   if (wat === 'wissel') return wisselNaarFietsen()
   if (wat === 'gelezen') return markeerGelezen(b.dataset.id)
+  if (wat === 'voorstel') return openVoorstel()
 }
 
 /** Rood: de geplande run(s) van vandaag worden fietsen, gemarkeerd als aangepast (met Ongedaan maken). */
@@ -549,6 +651,7 @@ export function mountMeer(el, c) {
       ${p.fout ? `<p class="coach-fout">Het plan kon niet gelezen worden: ${ctx.esc(p.fout)}. Het vorige plan blijft staan.</p>` : ''}
       <p>Nog te versturen: <strong>${n}</strong>${n ? ' <span class="muted">(gaat vanzelf zodra het kan)</span>' : ''}</p>
       <button type="button" class="btn primary block" data-c="nu">Nu ophalen</button>
+      ${wachtend() ? '<button type="button" class="btn primary block" data-c="voorstel">Nieuw schema bekijken</button>' : ''}
       ${p.wijzigingen?.length ? '<button type="button" class="btn block" data-c="wijzigingen">Laatste wijzigingen in je schema</button>' : ''}
     </details>`
   B.koppelArchief(el, ctx)
@@ -557,6 +660,7 @@ export function mountMeer(el, c) {
     if (!b) return
     if (b.dataset.c === 'gelezen') return markeerGelezen(b.dataset.id)
     if (b.dataset.c === 'wijzigingen') return openWijzigingen()
+    if (b.dataset.c === 'voorstel') return openVoorstel()
     if (b.dataset.c === 'nu') {
       b.disabled = true
       b.textContent = 'Bezig…'
@@ -564,6 +668,7 @@ export function mountMeer(el, c) {
       await ophalen()
       tekenOpnieuw()
       const f = (lees(LS.laatst, {}) || {}).fout
+      if (!f && document.querySelector('.coach-toast')) return // de coachmelding (nieuw schema) laten staan
       ctx.showToast(f ? `Ophalen lukte niet. ${f}` : 'Opgehaald ✓')
     }
   }
