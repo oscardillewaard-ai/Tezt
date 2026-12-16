@@ -8,6 +8,7 @@ export const LS = {
   aan: 'coach.aan', // '1' / '0'; ontbreekt = volgt het profiel
   checkin: 'coach.checkin', // idem voor de ochtend-check-in
   plan: 'coach.plan', // { etag, versie, plan, opgehaald, wijzigingen, telling }
+  wacht: 'coach.wacht', // nieuw plan dat op akkoord wacht: { plan, etag, versie, naam, binnen }
   berichten: 'coach.berichten', // { etag, berichten: [...] }
   gelezen: 'coach.gelezen', // [bericht-id]
   checkins: 'coach.checkins', // { datum: dagbestand } (zelfde vorm als in healthbridge-data)

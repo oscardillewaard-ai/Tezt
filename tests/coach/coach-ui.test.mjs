@@ -37,13 +37,14 @@ const BRIEFING = {
   vragen: [{ id: 'sessie-gisteren', tekst: 'Hoe voelde de run van gisteren?', opties: ['Makkelijk', 'Goed', 'Zwaar'], vrij: true }],
 }
 
+let huidigPlan = { plan: PLAN, etag: '"p1"' }
 const calls = []
 async function nepWorker(url, init = {}) {
   const u = new URL(url)
   const method = init.method || 'GET'
   calls.push({ method, pad: u.pathname, body: init.body ? JSON.parse(init.body) : null, auth: init.headers?.Authorization })
   if (method === 'POST') return Response.json({ ok: true })
-  if (u.pathname === '/coach/plan') return Response.json({ profiel: 'oscar', plan: PLAN }, { headers: { ETag: '"p1"' } })
+  if (u.pathname === '/coach/plan') return Response.json({ profiel: 'oscar', plan: huidigPlan.plan }, { headers: { ETag: huidigPlan.etag } })
   if (u.pathname === '/coach/berichten') return Response.json({ profiel: 'oscar', berichten: { berichten: [{ id: 'b1', datum: '2026-12-02', titel: 'Welkom bij het plan', tekst: 'Rustig beginnen.' }] } }, { headers: { ETag: '"b1"' } })
   if (u.pathname === '/coach/briefing') return Response.json({ profiel: 'oscar', datum: '2026-12-03', briefing: BRIEFING }, { headers: { ETag: '"f1"' } })
   return new Response('{}', { status: 404 })
@@ -259,6 +260,41 @@ test('Meer → Coach: schakelaars; tab Coach: verbinding, berichten en het brief
   await wacht(50)
   assert.ok($('[data-coach-vlag="coach.aan"]').checked)
   assert.equal($('#coach-root'), null, 'Meer → Coach heeft alleen de schakelaars')
+})
+
+test('nieuw plan wacht op akkoord; na Toepassen wint de coach ook bij een zelf verschoven training', async () => {
+  t.run(`ui.tab = 'coach'; render()`)
+  await wacht(50)
+  state().sessions.find((s) => s.id === 'c_p-za').date = '2026-12-06' // zelf verschoven
+  t.run('save()')
+  const dagen = PLAN.weken[0].dagen.map((d) => (d.id === 'p-za' ? { ...d, omvang: '12 km' } : d))
+  dagen.push({ id: 'p-zo', datum: '2026-12-06', sessie: 'wandeling 10 km', type: 'wandel', omvang: '10 km' })
+  huidigPlan = { plan: { ...PLAN, versie: '2026-12-03T09:00:00+01:00', naam: 'Nieuwe opbouw', weken: [{ code: 'W1', dagen }] }, etag: '"p2"' }
+  klik($('#coach-root [data-c="nu"]'))
+  await wacht(200)
+  assert.equal(state().sessions.find((s) => s.id === 'c_p-za').date, '2026-12-06', 'nog niets veranderd zonder akkoord')
+  assert.ok(!state().sessions.some((s) => s.id === 'c_p-zo'))
+  assert.match($('.coach-toast').textContent, /Nieuw schema van je coach/)
+  assert.ok($('#coach-vandaag .coach-voorstel'), 'kaart bovenaan Coach')
+  assert.ok(doc.querySelector('.tabbar [data-tab="coach"]').classList.contains('stip'))
+  klik($('#coach-vandaag .coach-voorstel [data-c="voorstel"]'))
+  assert.match($('#sheet').textContent, /Jouw versie wordt vervangen/)
+  assert.match($('#sheet').textContent, /Wandeling 10 km/)
+  klik($('#sheet #later'))
+  assert.ok($('#coach-vandaag .coach-voorstel'), 'Later: kaart blijft')
+  klik($('#coach-vandaag .coach-voorstel [data-c="voorstel"]'))
+  klik($('#sheet #toepassen'))
+  await wacht(50)
+  const za = state().sessions.find((s) => s.id === 'c_p-za')
+  assert.equal(za.date, '2026-12-05')
+  assert.match(za.note, /12 km/)
+  assert.ok(state().sessions.some((s) => s.id === 'c_p-zo'))
+  assert.equal(state().blocks.find((b) => b.bron === 'coach').versie, '2026-12-03T09:00:00+01:00')
+  assert.equal($('#coach-vandaag .coach-voorstel'), null, 'kaart weg na Toepassen')
+  assert.equal(JSON.parse(t.w.localStorage.getItem('coach.wacht') ?? 'null'), null)
+  assert.deepEqual(t.fouten, [])
+  t.run(`ui.tab = 'meer'; ui.morePage = 'coach'; render()`) // terug waar de volgende test begint
+  await wacht(50)
 })
 
 test('koppeling uit: niets meer ophalen of versturen, coachblok weg, gegevens blijven', async () => {

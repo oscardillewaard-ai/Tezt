@@ -147,7 +147,7 @@ test('samenvoegen: nieuw, gewijzigd, vervallen, door de gebruiker aangepast en a
     ),
   )
   const r2 = voegPlanSamen({ sessions: s, blocks: r.blocks }, p2, { vandaag: VANDAAG, uid })
-  assert.deepEqual(r2.telling, { nieuw: 1, aangepast: 1, vervallen: 1, behouden: 1 })
+  assert.deepEqual(r2.telling, { nieuw: 1, aangepast: 1, vervallen: 1, behouden: 1, overschreven: 0 })
   assert.equal(tellingTekst(r2.telling), '1 nieuw · 1 aangepast · 1 vervallen')
   const v = (id) => r2.sessions.find((x) => x.coachId === id)
   assert.ok(v('ma')?.done, 'afgevinkte sessie blijft, ook al staat hij niet meer in het plan')
@@ -180,6 +180,51 @@ test('samenvoegen: zelf aangepaste toekomstige sessie die uit het plan valt, bli
   const r2 = voegPlanSamen(r, normaliseerPlan(plan([])), { vandaag: VANDAAG, uid })
   assert.equal(r2.sessions.length, 1)
   assert.equal(r2.telling.vervallen, 0)
+})
+
+test('samenvoegen met akkoord: de coach wint ook bij zelf aangepaste en verschoven sessies', () => {
+  const p = normaliseerPlan(
+    plan([
+      { id: 'do', datum: '2026-12-10', sessie: 'fietsen', type: 'fiets' },
+      { id: 'za', datum: '2026-12-12', sessie: 'long', omvang: '5 km', type: 'long' },
+    ]),
+  )
+  const r = voegPlanSamen({ sessions: [], blocks: [] }, p, { vandaag: VANDAAG, uid })
+  const s = r.sessions.map((x) => ({ ...x }))
+  s.find((x) => x.coachId === 'do').date = '2026-12-11' // door Oscar verschoven
+  s.find((x) => x.coachId === 'za').title = 'Long run met Pim' // door Oscar aangepast
+  const p2 = normaliseerPlan(plan([{ id: 'do', datum: '2026-12-10', sessie: 'testrun 2 km', omvang: '2 km', type: 'run' }], { versie: '2026-12-09T09:00:00+01:00' }))
+  // Zonder akkoord: zijn versie blijft, en 'za' (zelf aangepast) vervalt niet.
+  const zonder = voegPlanSamen({ sessions: s, blocks: r.blocks }, p2, { vandaag: VANDAAG, uid })
+  assert.equal(zonder.sessions.find((x) => x.coachId === 'do').date, '2026-12-11')
+  assert.ok(zonder.sessions.find((x) => x.coachId === 'za'))
+  // Met akkoord: coachversie, en de zelf aangepaste sessie die uit het plan viel is weg.
+  const met = voegPlanSamen({ sessions: s, blocks: r.blocks }, p2, { vandaag: VANDAAG, uid, overschrijfEigen: true })
+  const d = met.sessions.find((x) => x.coachId === 'do')
+  assert.equal(d.date, '2026-12-10')
+  assert.equal(d.typeId, 'hardlopen')
+  assert.equal(d.aangepast, undefined)
+  assert.equal(doorGebruikerAangepast(d), false, 'na akkoord weer gewoon een coachtraining')
+  assert.equal(met.sessions.find((x) => x.coachId === 'za'), undefined)
+  assert.equal(met.telling.overschreven, 1)
+  assert.equal(met.telling.vervallen, 1)
+  assert.equal(met.wijzigingen.find((x) => x.soort === 'vervallen').eigen, true)
+  assert.equal(tellingTekst(met.telling), '1 aangepast · 1 vervallen')
+})
+
+test('samenvoegen met akkoord: afgevinkt en een rood-wissel wegens pijn blijven staan', () => {
+  const p = normaliseerPlan(plan([{ id: 'di', datum: '2026-12-08', sessie: 'rustig', omvang: '3 km', type: 'run' }, { id: 'wo', datum: '2026-12-09', sessie: 'rustig', omvang: '3 km', type: 'run' }]))
+  const r = voegPlanSamen({ sessions: [], blocks: [] }, p, { vandaag: VANDAAG, uid })
+  const s = r.sessions.map((x) => ({ ...x }))
+  Object.assign(s.find((x) => x.coachId === 'di'), { done: true, title: 'anders gedaan' })
+  Object.assign(s.find((x) => x.coachId === 'wo'), { typeId: 'fietsen', aangepast: true, coachStatus: { status: 'aangepast', reden: 'pijn' } })
+  const p2 = normaliseerPlan(plan([{ id: 'di', datum: '2026-12-08', sessie: 'rustig', omvang: '4 km', type: 'run' }, { id: 'wo', datum: '2026-12-09', sessie: 'rustig', omvang: '4 km', type: 'run' }], { versie: '2026-12-09T09:00:00+01:00' }))
+  const met = voegPlanSamen({ sessions: s, blocks: r.blocks }, p2, { vandaag: VANDAAG, uid, overschrijfEigen: true })
+  assert.equal(met.sessions.find((x) => x.coachId === 'di').title, 'anders gedaan')
+  assert.equal(met.sessions.find((x) => x.coachId === 'wo').typeId, 'fietsen')
+  assert.equal(met.telling.overschreven, 0)
+  const leeg = voegPlanSamen({ sessions: s, blocks: r.blocks }, normaliseerPlan(plan([], { versie: '2026-12-09T10:00:00+01:00' })), { vandaag: VANDAAG, uid, overschrijfEigen: true })
+  assert.ok(leeg.sessions.find((x) => x.coachId === 'wo'), 'rood-wissel vervalt niet')
 })
 
 test('samenvoegen: pijnplekken, zones en regels komen op het blok', () => {

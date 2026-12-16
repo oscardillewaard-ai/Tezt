@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '56' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '57' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -613,6 +613,11 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 57,
+    profielen: ['oscar'],
+    items: ['📋 Een nieuw schema van je coach wacht nu op jouw akkoord: bovenaan Coach zie je wat er verandert, en met Toepassen komt het echt in je agenda, ook waar je zelf iets had aangepast of verschoven. Afgevinkte trainingen en een wissel naar fietsen wegens pijn blijven staan'],
+  },
   {
     v: 56,
     items: [
