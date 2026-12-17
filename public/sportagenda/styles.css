@@ -1682,6 +1682,14 @@ dialog .toast {
   font-size: 0.95rem;
 }
 
+.repeat-weeks {
+  margin-top: -4px;
+}
+
+.repeat-weeks input {
+  max-width: 10rem;
+}
+
 .scope-btns {
   display: grid;
   gap: 8px;

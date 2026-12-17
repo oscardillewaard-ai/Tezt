@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '57' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '58' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -613,6 +613,10 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 58,
+    items: ['🔁 Elke week herhalen kan nu ook voor een paar weken: vul in hoeveel weken, bijvoorbeeld 6. Leeg laten = tot je stopt. Later aanpassen kan ook, gewoon in de training'],
+  },
   {
     v: 57,
     profielen: ['oscar'],
@@ -2504,6 +2508,9 @@ function openSessionSheet(session, date, preset = {}) {
       <label class="ss-toggle repeat-toggle">
         <input type="checkbox" name="weekly" ${!isNew && seriesOf(session) ? 'checked' : ''} /> ${uico('herhaal')}Elke week herhalen
       </label>
+      <label class="field repeat-weeks" id="weeks-field" ${!isNew && seriesOf(session) ? '' : 'hidden'}>Hoeveel weken? <span class="muted">(leeg = tot je stopt)</span>
+        <input name="weeks" type="number" inputmode="numeric" min="1" max="104" step="1" placeholder="Tot je stopt" value="${!isNew ? weeksLeft(session) || '' : ''}" />
+      </label>
       <label class="field" id="shin-field" ${tracksShin(s.typeId) ? '' : 'hidden'}>${painLabel(s)} (0–10)
         <select name="shin">
           <option value="">Niet ingevuld</option>
@@ -2552,9 +2559,11 @@ function openSessionSheet(session, date, preset = {}) {
         const dayDelta = daysBetween(session.date, data.date)
         if (seriesOf(session) && fd.get('weekly') === 'on' && (Object.keys(changes).length || dayDelta)) {
           const origDate = session.date
+          const weeks = parseInt(fd.get('weeks')) || 0
           askSeriesScope((all) => {
             Object.assign(session, data)
             if (all) applyToFollowing(session, origDate, changes, dayDelta)
+            if (weeks !== (weeksLeft(session) || 0)) setWeeks(session, weeks)
             save()
             render()
             if (all) showToast('🔁 Aangepast voor alle volgende weken')
@@ -2565,12 +2574,15 @@ function openSessionSheet(session, date, preset = {}) {
       }
       const wasWeekly = !!seriesOf(target)
       const weekly = fd.get('weekly') === 'on'
+      const weeks = parseInt(fd.get('weeks')) || 0
       let message = ''
       if (weekly && !wasWeekly) {
-        startWeekly(target)
-        message = '🔁 Komt nu elke week terug'
+        startWeekly(target, weeks)
+        message = weeks > 0 ? `🔁 Herhaalt ${weeks} weken, t/m ${shortDate(fromKey(seriesOf(target).until))}` : '🔁 Komt nu elke week terug'
       } else if (!weekly && wasWeekly) {
         message = stopWeekly(target)
+      } else if (weekly && weeks !== (weeksLeft(target) || 0)) {
+        message = setWeeks(target, weeks)
       }
       save()
       render()
@@ -2583,6 +2595,9 @@ function openSessionSheet(session, date, preset = {}) {
   )
 
   sheet.querySelector('#cancel').onclick = closeSheet
+  sheet.querySelector('[name="weekly"]').addEventListener('change', (e) => {
+    sheet.querySelector('#weeks-field').hidden = !e.target.checked
+  })
   sheet.querySelector('.type-grid').addEventListener('change', (e) => {
     sheet.querySelector('#shin-field').hidden = !tracksShin(e.target.value)
     sheet.querySelector('#run-field').hidden = !isRunType(e.target.value)
@@ -3466,7 +3481,7 @@ function openSessionDetail(s) {
     `
     <form method="dialog">
       <h2 class="with-ico">${typeIcon(t)}${esc(s.title || t.name)}${badges}</h2>
-      <p class="muted">${s.title ? `${esc(t.name)} · ` : ''}${esc(when)}${seriesOf(s) ? ' · ' + uico('herhaal') + 'elke week' : ''}</p>
+      <p class="muted">${s.title ? `${esc(t.name)} · ` : ''}${esc(when)}${seriesOf(s) ? ' · ' + uico('herhaal') + 'elke week' + (seriesOf(s).until ? ` t/m ${shortDate(fromKey(seriesOf(s).until))}` : '') : ''}</p>
       ${
         race
           ? `<div class="race-box">${uico('wedstrijd')}<strong>${esc(raceText(race).line)}</strong><br>${esc(raceText(race).when)}${race.voorspeld ? ` · voorspeld ${esc(race.voorspeld)}` : ''}${race.doel ? `<br><span class="muted">${esc(race.doel)}</span>` : ''}</div>`
@@ -5229,21 +5244,45 @@ function renderBlockCards() {
 }
 
 // ---------- Elke week herhalen ----------
-// Een herhaling is een regel { id, every, last, tpl }: vanaf de laatst
+// Een herhaling is een regel { id, every, last, tpl, until? }: vanaf de laatst
 // ingeplande datum (`last`) vult de app steeds nieuwe trainingen aan tot een
 // stuk vooruit. Wat vóór `last` is verwijderd of versleept komt dus niet terug.
+// Met `until` (datum, inclusief) stopt de reeks daar: "4 weken" = deze en 3 erna.
 
 const seriesOf = (s) => s?.seriesId && state.series.find((r) => r.id === s.seriesId)
+const untilFor = (date, weeks) => (weeks > 0 ? toKey(addDays(fromKey(date), 7 * (weeks - 1))) : undefined)
 
-function startWeekly(s) {
+// Hoeveel weken de reeks vanaf deze training nog loopt (deze meegeteld); 0 = tot je stopt.
+function weeksLeft(s) {
+  const r = seriesOf(s)
+  if (!r?.until) return 0
+  return Math.max(1, Math.floor(daysBetween(s.date, r.until) / 7) + 1)
+}
+
+function startWeekly(s, weeks = 0) {
   s.seriesId ||= uid()
   state.series.push({
     id: s.seriesId,
     every: 7,
     last: s.date,
+    until: untilFor(s.date, weeks),
     tpl: { typeId: s.typeId, title: s.title, time: s.time, duration: s.duration, templateId: s.templateId, note: s.note, run: s.run },
   })
   ensureRecurring()
+}
+
+// Aantal weken aanpassen vanaf deze training. Korter: de niet-gedane trainingen
+// na de nieuwe einddatum gaan weg. Langer of "tot je stopt": ensureRecurring vult aan.
+function setWeeks(s, weeks) {
+  const r = seriesOf(s)
+  r.until = untilFor(s.date, weeks)
+  if (r.until) {
+    const weg = new Set(state.sessions.filter((x) => x.seriesId === r.id && x.date > r.until && !x.done && !x.log).map((x) => x.id))
+    state.sessions = state.sessions.filter((x) => !weg.has(x.id))
+    if (r.last > r.until) r.last = r.until
+  }
+  ensureRecurring()
+  return r.until ? `🔁 Herhaalt t/m ${shortDate(fromKey(r.until))}` : '🔁 Herhaalt nu tot je stopt'
 }
 
 // Herhaling stoppen; de nog niet gedane trainingen ná deze mogen weg.
@@ -5272,6 +5311,7 @@ function applyToFollowing(s, fromDate, changes, dayDelta) {
   }
   Object.assign(r.tpl, changes)
   if (dayDelta) r.last = toKey(addDays(fromKey(r.last), dayDelta))
+  if (dayDelta && r.until) r.until = toKey(addDays(fromKey(r.until), dayDelta))
 }
 
 // Vraag: alleen deze training, of ook alle volgende weken? `apply(all)` wordt
@@ -5304,7 +5344,8 @@ function ensureRecurring(until = toKey(addDays(new Date(), 84))) {
   let changed = false
   for (const r of state.series) {
     let next = addDays(fromKey(r.last), r.every)
-    while (toKey(next) <= until) {
+    const tot = r.until && r.until < until ? r.until : until
+    while (toKey(next) <= tot) {
       state.sessions.push({ id: uid(), ...JSON.parse(JSON.stringify(r.tpl)), date: toKey(next), done: false, seriesId: r.id })
       r.last = toKey(next)
       next = addDays(next, r.every)
