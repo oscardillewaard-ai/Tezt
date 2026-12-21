@@ -379,7 +379,7 @@ bottom sheet met drie standen (piek, half, vol; slepen of tikken op het
 handvat) over een schermvullende kaart. Op piek staat één regel: de score met
 GPX, bewaren en link, of de hoofdknop van de stap.
 
-**Testen**: `node --test tools/onverhard/test_web_kern.mjs` (rekenkern),
+**Testen** (gold voor de webapp toen die nog hier stond, zie de noot bij "Testen van de webversie"):
 `npx oxlint public/onverhard`, en met de echte bronnen
 `CHROMIUM_PAD=/opt/pw-browsers/chromium node tools/onverhard/test_web_nopaves.mjs <map> [desktop|mobiel]`
 (met `cd public && python3 -m http.server 8765` ernaast). De test start Chromium met
@@ -604,7 +604,7 @@ De publieke BRouter-server antwoordt bij te veel verzoeken tegelijk met
 "probeer later". Daarom stuurt de app één verzoek tegelijk (minstens een
 seconde ertussen). Een rondje kost daardoor al gauw een paar minuten.
 
-**Vergelijking met Komoot, eigen planner** (`benchmark_eigen.mjs`): zes
+**Vergelijking met Komoot, eigen planner** (destijds `benchmark_eigen.mjs`, inmiddels verwijderd): zes
 trailgebieden, elk met een Komoot-hardlooproute als referentie, zelfde start
 en lengte, onverhard gemeten langs de officiële kaart:
 
@@ -623,7 +623,7 @@ plaats van een cirkel en mét opritten en stoepen (een iets ruimere download
 dan de app nu doet). Komoot staat hier hoger dan in de eerdere tabel omdat de
 fout in het lezen van de officiële kaart (zie onder) eruit is.
 
-**Eerdere vergelijking, via BRouter** (`benchmark_rondjes.mjs`): zes trailgebieden, elk
+**Eerdere vergelijking, via BRouter** (destijds `benchmark_rondjes.mjs`, inmiddels verwijderd): zes trailgebieden, elk
 met een Komoot-hardlooproute als referentie, zelfde start en lengte. Onverhard
 gemeten langs de officiële kaart (voor Komoot hebben we geen OpenStreetMap-tags):
 
@@ -663,15 +663,18 @@ uitkomst als de Python-tool: hooguit 29 m verschil per ondergrondklasse op
 18 km. Elk verzoek heeft een tijdslimiet van 90 seconden, zodat een server
 die niet reageert de app niet laat vastlopen.
 
+> **Let op (december 2026):** de webversie (Nopav.es) is verhuisd naar
+> `https://oscardillewaard-ai.github.io/nopaves/`; in `public/onverhard/` van deze repo staat alleen nog een
+> doorverwijzing. De scripts die bestanden uit `public/onverhard/` importeerden (`test_web_kern.mjs`,
+> `vergelijk_web.mjs`, `benchmark_rondjes.mjs`, `benchmark_eigen.mjs`, `vergelijk_stations.mjs`) zijn daarom
+> verwijderd. De beschrijving en de meetresultaten hieronder blijven staan als achtergrond. De overige
+> browserscripts gaan uit van de oude app op een lokale server en werken pas weer met een kopie van de webapp.
+
 **Testen van de webversie**
 
 ```
-node --test tools/onverhard/test_web_kern.mjs          # offline: rekenkern, tegellezer, strand, doodlopend
-NODE_USE_ENV_PROXY=1 node tools/onverhard/vergelijk_web.mjs uit/test.json "51.9921,4.3481" ...   # naast Python leggen
 (cd public && python3 -m http.server 8765) &
 node tools/onverhard/test_web_e2e.mjs <map> uit/test.json 'p=51.9921,4.3481;51.9255,4.4679&trail=0&strand=0'
-NODE_USE_ENV_PROXY=1 node tools/onverhard/benchmark_rondjes.mjs <map met komoot-gpx> [uit.json] [gebied ...]   # BRouter-rondjes naast Komoot
-NODE_USE_ENV_PROXY=1 node tools/onverhard/benchmark_eigen.mjs <map met komoot-gpx> [uit.json] [gebied ...]     # eigen rondjes naast Komoot
 ```
 
 Sinds de UX- en snelheidsronde (zie `public/onverhard/VOORTGANG.md`) zijn er ook:
@@ -681,7 +684,6 @@ CHROMIUM_PAD=/opt/pw-browsers/chromium node tools/onverhard/screens_ux.mjs <labe
 CHROMIUM_PAD=/opt/pw-browsers/chromium node tools/onverhard/test_gebieden.mjs [uit.json]            # Rondjes in een gebied op 6 plekken
 CHROMIUM_PAD=/opt/pw-browsers/chromium node tools/onverhard/benchmark_snelheid.mjs uit.json [N] [filter] [ab|rest]   # snelheid per fase
 python3 tools/onverhard/tabel_snelheid.py voor.json [na.json]                                    # tabellen uit de benchmark
-NODE_USE_ENV_PROXY=1 node tools/onverhard/vergelijk_stations.mjs [uit.json]                     # Naar station met en zonder ringen
 python3 tools/onverhard/beslis_router.py brouter.json eigen.json                                 # A naar B: eigen router of BRouter
 ```
 
