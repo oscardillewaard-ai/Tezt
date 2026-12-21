@@ -202,9 +202,8 @@ werken:
   met behoud van querystring en hash. De datacache (`nopaves-data-*`) blijft staan, want die gebruikt de nieuwe app ook.
 - `sw.js` vervangt de oude service worker: hij wist dezelfde caches, meldt zichzelf af en laadt open vensters opnieuw.
 
-In `tools/onverhard/` staan nog de Python-tool (`onverhard.py`, met uitleg in de README daar) en de scripts voor
-benchmarks en tests. Een paar scripts van de webversie (`test_web_kern.mjs`, `benchmark_eigen.mjs`,
-`benchmark_rondjes.mjs`, `vergelijk_stations.mjs`, `vergelijk_web.mjs`) importeren nog bestanden uit
-`public/onverhard/` die hier niet meer staan, en draaien dus niet meer vanuit deze repo.
-`scripts/gen-onverhard-icons.mjs` hoort ook nog bij de oude app.
+In `tools/onverhard/` staan nog de Python-tool (`onverhard.py`, met uitleg in de README daar) en een deel van de
+scripts voor benchmarks en tests. De vijf scripts die bestanden uit `public/onverhard/` importeerden zijn verwijderd;
+de overige browserscripts gaan uit van de oude app op een lokale server. `scripts/gen-onverhard-icons.mjs` hoort ook
+nog bij de oude app.
 
