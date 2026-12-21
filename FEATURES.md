@@ -124,4 +124,5 @@ kopiëren, dagdoelen. Productdata: Open Food Facts (online en offline `off-nl.js
   `.ics`/printexport. Zie README.
 - **Parkenjacht** (`public/parken/`): kaart van Nederlandse nationale parken afvinken, met groepssync
   (`proxy/parken-sync-worker.js`).
-- **Onverhard** (`public/onverhard/`): staat hier alleen nog een "verhuisd"-pagina met service worker; de README beschrijft de oude routeplanner nog.
+- **Onverhard / Nopav.es**: verhuisd naar `https://oscardillewaard-ai.github.io/nopaves/`. In `public/onverhard/`
+  staat alleen nog een doorverwijzing die de oude service worker en caches opruimt. Zie README.
