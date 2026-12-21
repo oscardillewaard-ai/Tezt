@@ -54,7 +54,7 @@ beginscherm, Herinneringen, Overzicht, Account, Strava, Trainingsplannen, Profie
 
 ## Begeleide modi (tijdens het trainen)
 
-Er bestaan al drie begeleide modi. Een nieuwe begeleide workout-modus kan deze bouwstenen hergebruiken: `beep()`,
+Er zijn vier begeleide modi. Een nieuwe modus kan deze bouwstenen hergebruiken: `beep()`,
 `speak()` (Web Speech, uit te zetten via `state.settings.voice`), `unlockAudio()`, `keepScreenOn()` (Wake Lock) en
 klokken op tijdstempels zodat de stand klopt na schermvergrendeling.
 
@@ -67,6 +67,11 @@ klokken op tijdstempels zodat de stand klopt na schermvergrendeling.
    supersets, oefeningen verplaatsen, rusttimer na elke set (`renderRestBar`), aftelklok voor oefeningen op tijd met 3 s
    aanloop (`renderHoldBar`, `tickHold`), totale tijd en volume, oefening-detail met spierenkaart en foto's.
 3. **Mediteren**: timer met ring, keuze 3–30 min, pauze, gong aan begin en eind (`openMeditation`, `gong`).
+4. **Begeleide workout** (v59, `begeleid.js`). Elke training met blokken (fietsen, lopen, Skiberg …): `maakGids()` leest
+   de notitie en coach-`details` ("15' inrijden Z2 · 6 × 4' Z3 → Z4 · 1' rustig ertussen · rest uitrijden") en maakt
+   stappen warm/work/rest/cool met zone, hartslag (tekst → zones van coachplan/zelf/profiel) en RPE. Het detailvenster
+   toont het schema en "Workout starten"; de training krijgt `gids` en loopt in de intervaltimer hierboven
+   (`renderGidsPlayer`), met gesproken aanwijzing per stap. Zonder blokken alleen voor coachtrainingen (één blok).
 
 Daarnaast: looptrainingen met intervallen gaan als geplande workout naar het **horloge** (Zepp via Intervals.icu, zie onder).
 
