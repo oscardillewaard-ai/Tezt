@@ -146,6 +146,75 @@ function hrTekst(h) {
   return ''
 }
 
+// ---------- Schema's in het plan (kracht, klimmen) ----------
+
+/** "2 × 12–15 p.b." -> 2 sets van "12–15 p.b."; "3 × 20 s" en "10 min" -> seconden. Zelfde schrijfwijze als een trainingsblok-JSON. */
+export function setsVan(str) {
+  const s = tekst(str, 60)
+  const m = /^(\d+)\s*[×x]\s*(.+)$/i.exec(s)
+  const rest = (m ? m[2] : s).trim()
+  const sets = m ? Math.min(20, Math.max(1, Number(m[1]))) : 1
+  const t = /^(\d+(?:[.,]\d+)?)\s*(s|sec|min)$/i.exec(rest)
+  if (t) return { sets, reps: String(Math.round(Number(t[1].replace(',', '.')) * (/min/i.test(t[2]) ? 60 : 1))), unit: 'sec' }
+  return { sets, reps: rest, unit: 'reps' }
+}
+
+const SCHEMA_PREFIX = 'ct_'
+const isCoachSchemaId = (id) => String(id || '').startsWith(SCHEMA_PREFIX)
+/** Vaste id per schema, zodat twee apparaten hetzelfde maken (account-sync). */
+export const coachSchemaId = (profiel, sleutel) => `${SCHEMA_PREFIX}${profiel || 'eigen'}_${sleutel}`
+
+/** plan.kracht ({ sleutel: { naam, noot, oefeningen: [{ oefening, sets, toelichting, kopje, superset }] } }) naar een lijst. */
+function schemasVan(kracht, waarschuw) {
+  if (!kracht || typeof kracht !== 'object' || Array.isArray(kracht)) return []
+  const uit = []
+  for (const [sleutel, k] of Object.entries(kracht)) {
+    if (!ID_RE.test(sleutel) || !Array.isArray(k?.oefeningen)) {
+      waarschuw(`Coachplan: schema "${tekst(sleutel, 40)}" is niet te lezen en overgeslagen.`)
+      continue
+    }
+    const exercises = k.oefeningen
+      .filter((x) => tekst(x?.oefening, 80))
+      .map((x, i) => ({ name: tekst(x.oefening, 80), ...setsVan(x.sets), superset: i > 0 && x.superset === true, info: tekst(x.toelichting, 300), section: tekst(x.kopje, 60) }))
+    if (exercises.length) uit.push({ sleutel, naam: tekst(k.naam, 80) || sleutel, noot: tekst(k.noot, 500), exercises })
+  }
+  return uit
+}
+
+/**
+ * De schema's van het plan samenvoegen met die in Tarapp. Alleen een schema dat de coach echt veranderde wordt
+ * vervangen (je ingevulde gewichten per oefening blijven); eigen schema's worden nooit aangeraakt.
+ */
+function voegSchemasSamen(templates, plan, { profiel, blokId, sessions }) {
+  const nieuw = new Map((plan.schemas || []).map((k) => [coachSchemaId(profiel, k.sleutel), k]))
+  const inGebruik = new Set(sessions.map((s) => s.templateId))
+  const gewijzigd = []
+  const uit = []
+  const maak = (id, k, oud) => ({
+    id,
+    name: k.naam,
+    note: k.noot,
+    blockId: blokId,
+    bron: 'coach',
+    coachBasis: JSON.stringify(k),
+    exercises: k.exercises.map((e, i) => ({ id: `${id}_${i}`, ...e, weight: oud?.exercises?.find((o) => o.name === e.name)?.weight || '' })),
+  })
+  for (const t of templates) {
+    if (t.bron !== 'coach' || !isCoachSchemaId(t.id)) uit.push(t)
+    else if (nieuw.has(t.id)) {
+      const k = nieuw.get(t.id)
+      if (t.coachBasis === JSON.stringify(k)) uit.push(t)
+      else {
+        uit.push(maak(t.id, k, t))
+        gewijzigd.push({ id: t.id, naam: k.naam })
+      }
+      nieuw.delete(t.id)
+    } else if (inGebruik.has(t.id)) uit.push(t)
+  }
+  for (const [id, k] of nieuw) uit.push(maak(id, k))
+  return { templates: uit, gewijzigd }
+}
+
 /** Is dit iets wat op een (coach)plan lijkt? */
 export const isPlan = (o) => !!o && typeof o === 'object' && Array.isArray(o.weken) && o.weken.some((w) => Array.isArray(w?.dagen))
 
@@ -155,6 +224,8 @@ export const isPlan = (o) => !!o && typeof o === 'object' && Array.isArray(o.wek
  */
 export function normaliseerPlan(plan, { waarschuw = () => {} } = {}) {
   if (!isPlan(plan)) throw new Error('Dit is geen coachplan (er staan geen weken met dagen in).')
+  const schemas = schemasVan(plan.kracht, waarschuw)
+  const schemaSleutels = new Set(schemas.map((k) => k.sleutel))
   const sessies = []
   const ids = new Set()
   const volg = new Map()
@@ -184,11 +255,14 @@ export function normaliseerPlan(plan, { waarschuw = () => {} } = {}) {
           coachId = `${coachId}-${k}`
         }
         ids.add(coachId)
+        const schema = tekst(it.schema, 80)
+        if (schema && !schemaSleutels.has(schema)) waarschuw(`Coachplan: schema "${schema}" bij ${coachId} bestaat niet.`)
         const omvang = tekst(it.omvang, 80)
         const min = /(\d+)\s*min\b/i.exec(omvang)
         const km = /(\d+(?:[.,]\d+)?)\s*km\b/i.exec(omvang)
         sessies.push({
           coachId,
+          schema: schemaSleutels.has(schema) ? schema : '',
           datum: dag.datum,
           week: code,
           coachType,
@@ -227,6 +301,7 @@ export function normaliseerPlan(plan, { waarschuw = () => {} } = {}) {
     zones: geldigeZones(plan.zones),
     regels: plan.regels && typeof plan.regels === 'object' ? plan.regels : {},
     weken,
+    schemas,
     sessies,
   }
 }
@@ -295,6 +370,8 @@ export function regelsTekst(regels) {
  * - eigen trainingen van de gebruiker (zonder bron 'coach') worden nooit aangeraakt.
  * Met overschrijfEigen (de gebruiker gaf akkoord op het nieuwe plan) wint de coach ook bij trainingen die de
  * gebruiker zelf aanpaste of verschoof. Afgevinkte trainingen en een rood-wissel wegens pijn blijven altijd staan.
+ * Schema's uit plan.kracht worden eigen Tarapp-schema's; een sessie met `schema` wordt eraan gekoppeld, tenzij je
+ * zelf al een ander schema bij die training koos.
  * Geeft nieuwe lijsten terug (de invoer blijft ongewijzigd) en een telling voor de melding.
  * Id's zijn vast (c_<coachId>, coachplan_<profiel>), zodat twee apparaten van dezelfde persoon hetzelfde maken.
  */
@@ -305,7 +382,7 @@ export const coachBlokId = (profiel) => `coachplan_${profiel || 'eigen'}`
 const pijnWissel = (s) => s?.coachStatus?.status === 'aangepast' && s.coachStatus.reden === 'pijn'
 const eigenBeschermd = (s, overschrijfEigen) => doorGebruikerAangepast(s) && (!overschrijfEigen || pijnWissel(s))
 
-export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, profiel = plan.profiel, overschrijfEigen = false } = {}) {
+export function voegPlanSamen({ sessions = [], blocks = [], templates = [] }, plan, { vandaag, profiel = plan.profiel, overschrijfEigen = false } = {}) {
   const vanaf = maandag(vandaag)
   const oudBlok = blocks.find((b) => b.bron === 'coach' && (!profiel || !b.profiel || b.profiel === profiel))
   const blok = {
@@ -322,7 +399,7 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
     zones: plan.zones || oudBlok?.zones || null,
     coachRegels: plan.regels || {},
     regels: regelsTekst(plan.regels),
-    templateIds: oudBlok?.templateIds || [],
+    templateIds: (plan.schemas || []).map((k) => coachSchemaId(profiel, k.sleutel)),
   }
   const telling = { nieuw: 0, aangepast: 0, vervallen: 0, behouden: 0, overschreven: 0 }
   const wijzigingen = []
@@ -344,6 +421,8 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
       wijzigingen.push({ soort: 'vervallen', titel: s.title, datum: s.date, eigen: doorGebruikerAangepast(s) || undefined })
     } else uit.push(s)
   }
+  // Alleen een leeg schema of een schema van de coach wordt (weer) gezet; een eigen keuze blijft.
+  const schemaVoor = (n, s) => (s?.templateId && !isCoachSchemaId(s.templateId) ? s.templateId : n.schema ? coachSchemaId(profiel, n.schema) : '')
   for (const n of plan.sessies) {
     const velden = coachVelden(n)
     const info = { coachType: n.coachType, details: n.details || null, doelHr: n.doelHr, rpe: n.rpe, check48: n.check48, afstandKm: n.afstandKm }
@@ -351,7 +430,7 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
     if (!s) {
       if (n.datum < vanaf) continue
       // Vaste id (uit coachId): haalt een tweede apparaat hetzelfde plan op, dan geeft de account-sync geen dubbele trainingen.
-      uit.push({ id: coachSessieId(n.coachId), ...velden, templateId: '', done: false, blockId: blok.id, blockWeek: n.week, bron: 'coach', coachId: n.coachId, coachBasis: basisVan(velden), coachInfo: info })
+      uit.push({ id: coachSessieId(n.coachId), ...velden, templateId: schemaVoor(n), done: false, blockId: blok.id, blockWeek: n.week, bron: 'coach', coachId: n.coachId, coachBasis: basisVan(velden), coachInfo: info })
       telling.nieuw++
       wijzigingen.push({ soort: 'nieuw', titel: velden.title, datum: velden.date })
       continue
@@ -359,13 +438,13 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
     const i = uit.indexOf(s)
     if (overschrijfEigen && doorGebruikerAangepast(s) && !isGeschiedenis(s) && !pijnWissel(s)) {
       const { aangepast: _weg, ...rest } = s
-      uit[i] = { ...rest, ...velden, blockId: blok.id, blockWeek: n.week, coachBasis: basisVan(velden), coachInfo: info }
+      uit[i] = { ...rest, ...velden, templateId: schemaVoor(n, s), blockId: blok.id, blockWeek: n.week, coachBasis: basisVan(velden), coachInfo: info }
       telling.overschreven++
       wijzigingen.push({ soort: 'overschreven', titel: velden.title, datum: velden.date, was: s.date !== velden.date ? s.date : undefined })
       continue
     }
     if (doorGebruikerAangepast(s)) {
-      uit[i] = { ...s, aangepast: true, blockId: blok.id, coachInfo: info }
+      uit[i] = { ...s, aangepast: true, templateId: isGeschiedenis(s) ? s.templateId || '' : schemaVoor(n, s), blockId: blok.id, coachInfo: info }
       telling.behouden++
       if (!zelfdeVelden(velden, s.coachBasis)) wijzigingen.push({ soort: 'behouden', titel: s.title, datum: s.date })
       continue
@@ -374,14 +453,28 @@ export function voegPlanSamen({ sessions = [], blocks = [] }, plan, { vandaag, p
       uit[i] = { ...s, blockId: blok.id }
       continue
     }
-    if (!zelfdeVelden(velden, s)) {
-      uit[i] = { ...s, ...velden, blockId: blok.id, blockWeek: n.week, coachBasis: basisVan(velden), coachInfo: info }
+    const templateId = schemaVoor(n, s)
+    if (!zelfdeVelden(velden, s) || templateId !== (s.templateId || '')) {
+      uit[i] = { ...s, ...velden, templateId, blockId: blok.id, blockWeek: n.week, coachBasis: basisVan(velden), coachInfo: info }
       telling.aangepast++
       wijzigingen.push({ soort: 'aangepast', titel: velden.title, datum: velden.date, was: s.date !== velden.date ? s.date : undefined })
     } else uit[i] = { ...s, blockId: blok.id, blockWeek: n.week, coachInfo: info }
   }
+  // Meer trainingen op een dag: de volgorde van het plan aanhouden (bijv. eerst klimmen, dan kracht).
+  const plek = new Map(plan.sessies.map((n, i) => [n.coachId, i]))
+  const vanPlan = (s) => s.bron === 'coach' && plek.has(s.coachId)
+  const opVolgorde = uit.filter(vanPlan).sort((a, b) => plek.get(a.coachId) - plek.get(b.coachId))
+  uit.forEach((s, i) => vanPlan(s) && (uit[i] = null))
+  for (let i = 0, k = 0; i < uit.length; i++) if (uit[i] === null) uit[i] = opVolgorde[k++]
   const nieuweBlokken = oudBlok ? blocks.map((b) => (b === oudBlok ? blok : b)) : [...blocks, blok]
-  return { sessions: uit, blocks: nieuweBlokken, blok, telling, wijzigingen }
+  const sch = voegSchemasSamen(templates, plan, { profiel, blokId: blok.id, sessions: uit })
+  for (const g of sch.gewijzigd) {
+    const eerste = uit.filter((s) => s.templateId === g.id && s.date >= vandaag && !isGeschiedenis(s)).sort((a, b) => (a.date < b.date ? -1 : 1))[0]
+    if (!eerste) continue
+    telling.aangepast++
+    wijzigingen.push({ soort: 'aangepast', titel: `Schema: ${g.naam}`, datum: eerste.date })
+  }
+  return { sessions: uit, blocks: nieuweBlokken, templates: sch.templates, blok, telling, wijzigingen }
 }
 
 /** "3 nieuw · 2 aangepast · 1 vervallen" (alleen wat er is). */

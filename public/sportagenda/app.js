@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '59' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '60' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -613,6 +613,11 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 60,
+    profielen: ['oscar'],
+    items: ['🧗 Je coach stuurt nu complete schema\'s mee. Open een klim- of krachttraining uit je coachplan en vink per oefening af, met sets, herhalingen, spieren en foto\'s'],
+  },
   {
     v: 59,
     items: ['⏱️ Begeleide workout: open een training met blokken (zoals 6 × 4\' op de fiets) en tik op Workout starten. Tarapp zegt per stap wat je moet doen, in welke zone en met welke hartslag, met piepjes en een stem'],
