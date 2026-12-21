@@ -106,6 +106,12 @@ komen terug en worden afgevinkt. Staat intervals.icu geen browserverbindingen
 toe (CORS), dan kan `proxy/intervals-cors-worker.js` als Cloudflare Worker
 worden neergezet en als tussenstation worden ingevuld.
 
+Begeleide workout: `public/sportagenda/begeleid.js` leest de tekst van een training (notitie en coach-details, bijv.
+"15' inrijden Z2 · 6 × 4' Z3 → Z4 · 1' rustig ertussen · rest uitrijden") en maakt er stappen van met zone en hartslag.
+Het detailvenster toont dan "Workout starten"; de training loopt in dezelfde timer als de intervaltraining (piepjes,
+stem, pauze, volgende), met `gids` op de training en `runLog` als klok. Zonder blokken alleen voor coachtrainingen
+(één doorlopend blok). Tests: `npm run test:begeleid`.
+
 Oefeningenbibliotheek: `public/sportagenda/oefeningen/bibliotheek.js` bevat alleen Strava's oefeningen (id =
 Strava-code, Strava's naam, met Nederlandse zoekwoorden). Het geeft suggesties bij het toevoegen van oefeningen en laat
 "vorige keer" dezelfde oefening onder een andere naam herkennen. Eigen namen koppel je in de schema-editor

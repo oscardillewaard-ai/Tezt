@@ -1,6 +1,6 @@
 // Network-first: haal altijd de nieuwste versie op als er internet is, val
 // terug op de cache als je offline bent (bijv. in de gym zonder bereik).
-const CACHE = 'sportagenda-v58'
+const CACHE = 'sportagenda-v59'
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const SHELL = [
   'app.js',
   'plan5k.js',
   'profielen.js',
+  'begeleid.js',
   'oefeningen/strava-codes.js',
   'oefeningen/bibliotheek.js',
   'oefeningen/spieren.js',

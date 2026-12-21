@@ -13,7 +13,8 @@
     "test:voeding": "node --test tests/voeding/*.test.mjs",
     "test:coach": "node --test --test-force-exit tests/coach/*.test.mjs",
     "test:strava": "node --test --test-force-exit tests/strava/*.test.mjs",
-    "test": "npm run test:voeding && npm run test:coach && npm run test:strava"
+    "test:begeleid": "node --test --test-force-exit tests/begeleid/*.test.mjs",
+    "test": "npm run test:voeding && npm run test:coach && npm run test:strava && npm run test:begeleid"
   },
   "dependencies": {
     "@types/three": "^0.185.4",

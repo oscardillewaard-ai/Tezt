@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '58' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '59' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -613,6 +613,10 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 59,
+    items: ['⏱️ Begeleide workout: open een training met blokken (zoals 6 × 4\' op de fiets) en tik op Workout starten. Tarapp zegt per stap wat je moet doen, in welke zone en met welke hartslag, met piepjes en een stem'],
+  },
   {
     v: 58,
     items: ['🔁 Elke week herhalen kan nu ook voor een paar weken: vul in hoeveel weken, bijvoorbeeld 6. Leeg laten = tot je stopt. Later aanpassen kan ook, gewoon in de training'],
@@ -3472,6 +3476,8 @@ function openSessionDetail(s) {
   ]
     .filter(Boolean)
     .join(' · ')
+  const gids = !s.done && gidsVoor(s)
+  const gidsBusy = s.gids && s.runLog && !s.runLog.endedAt
   const pain = tracksShin(s.typeId)
     ? Number.isInteger(s.shin)
       ? `<button type="button" class="btn block" id="pain">${uico('been')}${painLabel(s)} <span class="shin-badge ${shinClass(s.shin)}">${s.shin}/10</span> · aanpassen</button>`
@@ -3493,7 +3499,7 @@ function openSessionDetail(s) {
       ${
         s.done
           ? `<p class="detail-done">${esc(doneLine)}</p>${pain}<button type="button" class="linkbtn" id="untick">↩︎ Toch niet gedaan</button>`
-          : `${s.typeId === 'mediteren' ? '<button type="button" class="btn primary block" id="meditate">🪷 Meditatie starten</button><p></p>' : ''}<button type="button" class="btn ${s.typeId === 'mediteren' ? '' : 'primary'} block" id="tick">✓ Afvinken</button>`
+          : `${s.typeId === 'mediteren' ? '<button type="button" class="btn primary block" id="meditate">🪷 Meditatie starten</button><p></p>' : ''}${gids ? gidsBlok(gids, gidsBusy) : ''}<button type="button" class="btn ${s.typeId === 'mediteren' || gids ? '' : 'primary'} block" id="tick">✓ Afvinken</button>`
       }
       ${planRemoveButton(s)}
       ${coachStatusKnop(s)}
@@ -3505,6 +3511,10 @@ function openSessionDetail(s) {
     () => {},
   )
   sheet.querySelector('#meditate')?.addEventListener('click', () => openMeditation(s))
+  sheet.querySelector('#gids-start')?.addEventListener('click', () => {
+    if (!gidsBusy) s.gids = gids
+    startRun(s)
+  })
   sheet.querySelector('#tick')?.addEventListener('click', () => {
     s.done = true
     save()
@@ -3715,6 +3725,51 @@ function simpleRun(run) {
   return { reps: runs.length, run: runs[0].min, walk: walks[0]?.min || 0 }
 }
 
+// ---------- Begeleide training (elke training met blokken, via begeleid.js) ----------
+// De training krijgt bij het starten `gids` (zelfde vorm als `run`, met stappen warm/work/rest/cool/steady
+// en per stap naam en doel) en gebruikt dan dezelfde timer, met `runLog` als klok.
+const BEGELEID = globalThis.TarappBegeleid
+const prog = (s) => s.gids || s.run
+function gidsVoor(s) {
+  if (!BEGELEID || s.run || isWorkoutSession(s) || s.typeId === 'mediteren') return null
+  if (s.gids && s.runLog && !s.runLog.endedAt) return s.gids
+  const g = BEGELEID.maakGids(s, { zones: profielZones().zones })
+  // Zonder blokken alleen voor trainingen van de coach (die hebben altijd een doel).
+  return g && (!g.simpel || s.bron === 'coach') ? g : null
+}
+// Overzicht in het detailvenster: blokken met hun rust samengevat op één regel.
+function gidsRegels(g) {
+  const regels = []
+  const st = g.steps
+  for (let i = 0; i < st.length; i++) {
+    const p = st[i]
+    if (p.t !== 'work') {
+      if (p.t !== 'rest') regels.push(`${p.naam} ${BEGELEID.fmtDuur(p.min)}${p.doel ? ' · ' + p.doel : ''}`)
+      continue
+    }
+    let j = i
+    while (st[j + 1] && (st[j + 1].t === 'rest' || (st[j + 1].t === 'work' && st[j + 1].min === p.min && st[j + 1].van === p.van))) j++
+    const blok = st.slice(i, j + 1)
+    const werk = blok.filter((x) => x.t === 'work')
+    const rust = blok.find((x) => x.t === 'rest')
+    const rpe = (/ · (RPE [\d,.]+)$/.exec(p.doel || '') || [])[1]
+    const doelen = [...new Set(werk.map((x) => (x.doel || '').replace(/ · RPE [\d,.]+$/, '')).filter(Boolean))]
+    regels.push(`${werk.length} × ${BEGELEID.fmtDuur(p.min)}${doelen.length ? ' · ' + doelen.join(' → ') : ''}${rpe ? ' · ' + rpe : ''}${rust ? ` · ${BEGELEID.fmtDuur(rust.min)} rust ertussen` : ''}`)
+    i = j
+  }
+  return regels
+}
+function gidsBlok(g, busy) {
+  return `<div class="gids-box">
+      ${runBar(g)}
+      <ol class="gids-stappen">${gidsRegels(g).map((r) => `<li>${esc(r)}</li>`).join('')}</ol>
+    </div>
+    <button type="button" class="btn primary block" id="gids-start">${busy ? '▶ Doorgaan' : '▶ Workout starten'}</button>`
+}
+const phaseName = (p) => p.naam || PHASE_NAMES[p.t]
+const phaseSpoken = (s, p) => (s.gids ? BEGELEID.uitspraak(p) : PHASE_SPOKEN[p.t])
+const phaseHard = (p) => p.t === 'run' || p.t === 'work' || p.t === 'steady'
+
 function runPhases(run) {
   const ph = []
   if (run.warmup) ph.push({ t: 'warm', min: run.warmup })
@@ -3800,7 +3855,10 @@ function openRunSheet(s) {
     </form>`,
     () => {},
   )
-  sheet.querySelector('#start').onclick = () => startRun(s)
+  sheet.querySelector('#start').onclick = () => {
+    if (!busy) delete s.gids // een oude begeleide training gaat niet voor de intervallen
+    startRun(s)
+  }
   sheet.querySelector('#edit').onclick = () => {
     closeSheet()
     openSessionSheet(s)
@@ -3824,13 +3882,14 @@ function startRun(s) {
   save()
   render()
   window.scrollTo(0, 0)
-  const pos = runPosition(s.run, runElapsed(s.runLog))
-  speak(PHASE_SPOKEN[pos.ph[pos.i].t])
+  const pos = runPosition(prog(s), runElapsed(s.runLog))
+  speak(phaseSpoken(s, pos.ph[pos.i]))
 }
 
 const runSession = () => ui.run && state.sessions.find((x) => x.id === ui.run)
 
 function renderRunPlayer(s) {
+  if (s.gids) return renderGidsPlayer(s)
   const run = s.run
   const lg = s.runLog
   const sec = runElapsed(lg)
@@ -3861,6 +3920,36 @@ function renderRunPlayer(s) {
     </div>`
 }
 
+// Zelfde scherm als de intervaltimer, met per stap wat je moet doen (zone, hartslag).
+function renderGidsPlayer(s) {
+  const g = s.gids
+  const lg = s.runLog
+  const sec = runElapsed(lg)
+  const pos = runPosition(g, sec)
+  const p = pos.ph[pos.i]
+  const next = pos.ph[pos.i + 1]
+  const total = runTotal(g) * 60
+  title.textContent = `${typeById(s.typeId)?.emoji || '⏱️'} Begeleide training`
+  return `
+    <div class="run-player gids-player ph-${p.t} ${lg.pausedAt ? 'paused' : ''}">
+      <div class="rp-top">
+        <button class="iconbtn" data-action="run-back" aria-label="Terug naar agenda">‹</button>
+        <div class="rp-title">${esc(g.label)}</div>
+      </div>
+      <div class="rp-phase">${lg.pausedAt ? '⏸ Pauze' : esc(phaseName(p))}</div>
+      <div class="rp-clock" id="rp-clock">${fmtClock(pos.left * 1000)}</div>
+      <div class="rp-doel">${esc(p.doel || '')}</div>
+      <div class="rp-next">${next ? `Straks: ${esc(phaseName(next))} · ${esc(BEGELEID.fmtDuur(next.min))}${next.zone ? ' · ' + esc(next.zone) : ''}` : `Laatste stuk, ${esc(profielNaam())}! 💪`}</div>
+      ${runBar(g, true)}
+      <div class="rp-times"><span id="rp-elapsed">${fmtClock(sec * 1000)}</span><span>${fmtClock(total * 1000)}</span></div>
+      <div class="rp-btns">
+        <button class="btn" data-action="run-pause">${lg.pausedAt ? '▶ Verder' : '⏸ Pauze'}</button>
+        <button class="btn" data-action="run-skip">⏭ Volgende</button>
+        <button class="btn" data-action="run-stop">■ Stoppen</button>
+      </div>
+    </div>`
+}
+
 // Elke 250 ms: klok bijwerken, 3-2-1 piepjes voor een wissel, en bij een nieuwe
 // fase piepen, de fase uitspreken en het scherm opnieuw opbouwen.
 function tickRun() {
@@ -3868,13 +3957,13 @@ function tickRun() {
   if (!s?.runLog) return
   const lg = s.runLog
   const sec = runElapsed(lg)
-  const pos = runPosition(s.run, sec)
+  const pos = runPosition(prog(s), sec)
   if (pos.done) return finishRun(s)
   if (lastRunPhase !== null && pos.i !== lastRunPhase) {
     lastRunPhase = pos.i
     lastCountBeep = null
-    beep(pos.ph[pos.i].t === 'run' ? [880, 1320] : [1320, 880])
-    speak(PHASE_SPOKEN[pos.ph[pos.i].t])
+    beep(phaseHard(pos.ph[pos.i]) ? [880, 1320] : [1320, 880])
+    speak(phaseSpoken(s, pos.ph[pos.i]))
     render()
     return
   }
@@ -3906,7 +3995,7 @@ function finishRun(s) {
   ui.run = null
   keepScreenOn(false)
   beep()
-  speak('Klaar! Goed gedaan, Tara.')
+  speak(`Klaar! Goed gedaan, ${profielNaam()}.`)
   save()
   render()
   afterTick(s, true)
@@ -3929,13 +4018,13 @@ const runActions = {
   },
   'run-skip': () => {
     const s = runSession()
-    const pos = runPosition(s.run, runElapsed(s.runLog))
+    const pos = runPosition(prog(s), runElapsed(s.runLog))
     s.runLog.paused -= pos.left * 1000 + 1
     save()
     tickRun()
   },
   'run-stop': () => {
-    if (!confirm('Training stoppen? Wat je gelopen hebt wordt bewaard en de training afgevinkt.')) return
+    if (!confirm(`Training stoppen? Wat je ${runSession()?.gids ? 'gedaan' : 'gelopen'} hebt wordt bewaard en de training afgevinkt.`)) return
     finishRun(runSession())
   },
 }
