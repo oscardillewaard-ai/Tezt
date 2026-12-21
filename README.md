@@ -190,38 +190,21 @@ service worker opgeslagen. Bij een release `APP_VERSION` in `app.js` en
 `CACHE` in `sw.js` ophogen en bovenaan `CHANGELOG` een regel toevoegen.
 Iconen: `node scripts/gen-parken-icons.mjs`.
 
-## Onverhard (losse app)
+## Onverhard (verhuisd naar Nopav.es)
 
-In `public/onverhard/` staat Onverhard, een vierde losstaande PWA zonder
-build-stap: plan trailrunroutes over zo veel mogelijk onverharde, smalle
-paadjes en laat de ondergrond controleren met de officiële kaart (BGT) en de
-luchtfoto van PDOK. Zoek of tik punten (start, tussenpunten, eind), of kies
-"Rondje" met een lengte of via een keerpunt (heen en terug via verschillende
-paden). Je krijgt routes A, B, … om te vergelijken en naast elkaar op de kaart
-te zetten, met per route km en % per ondergrond, de langste onverharde
-stukken, twijfelstukken met luchtfoto en een GPX-download. Het strand wordt
-standaard overgeslagen; er is een licht en een donker thema.
+De webapp Onverhard (later Nopav.es), een routeplanner voor trailrunroutes over onverharde paadjes, staat niet meer in
+deze repo. Hij draait nu op `https://oscardillewaard-ai.github.io/nopaves/`.
 
-Het is de browserversie van de Python-tool in `tools/onverhard/`; daar staat
-de uitleg van de methode, de keuzes en de beperkingen (README, sectie
-Webversie). Alles draait in de browser: routes van de publieke BRouter-server,
-de officiële kaart als vectortegels, zoeken en luchtfoto's van PDOK. Er is
-geen eigen server en er zijn geen sleutels nodig.
+In `public/onverhard/` staat alleen nog een doorverwijzing, zodat oude installaties en gedeelde routelinks blijven
+werken:
 
-- `kern.js`: rekenkern zonder netwerk (vertaling van `onverhard.py`, plus de
-  tegellezer, strandherkenning, doodlopende stukken en het trailprofiel);
-  getest met `node --test tools/onverhard/test_web_kern.mjs`.
-- `bronnen.js`: BRouter, PDOK en de planner (route, rondje, lus via keerpunt).
-- `app.js`: de interface.
+- `index.html` meldt de oude service worker af, wist de oude app-caches (`onverhard-*`) en stuurt door naar Nopav.es,
+  met behoud van querystring en hash. De datacache (`nopaves-data-*`) blijft staan, want die gebruikt de nieuwe app ook.
+- `sw.js` vervangt de oude service worker: hij wist dezelfde caches, meldt zichzelf af en laadt open vensters opnieuw.
 
-Na deploy staat hij op `https://<user>.github.io/Tezt/onverhard/`. Afspraken
-zoals bij de andere losse apps: geen trek-omlaag-om-te-verversen en een
-network-first service worker (`CACHE` in `sw.js` ophogen bij een release).
-Een "Wat is er nieuw?"-melding en blijvende opslag zijn er nog niet; er valt
-weinig te verliezen, want alleen de laatste punten en instellingen staan in
-`localStorage` (sleutels `onverhard.v1` en `onverhard.thema`). Een route delen
-gaat met "Kopieer link" (punten en instellingen in het `#`-deel van de link).
+In `tools/onverhard/` staan nog de Python-tool (`onverhard.py`, met uitleg in de README daar) en de scripts voor
+benchmarks en tests. Een paar scripts van de webversie (`test_web_kern.mjs`, `benchmark_eigen.mjs`,
+`benchmark_rondjes.mjs`, `vergelijk_stations.mjs`, `vergelijk_web.mjs`) importeren nog bestanden uit
+`public/onverhard/` die hier niet meer staan, en draaien dus niet meer vanuit deze repo.
+`scripts/gen-onverhard-icons.mjs` hoort ook nog bij de oude app.
 
-De kaart gebruikt Leaflet (meegeleverd in `public/onverhard/vendor/`, BSD-2)
-met tegels van OpenStreetMap (in het donkere thema omgekeerd) en de
-PDOK-luchtfoto. Iconen: `node scripts/gen-onverhard-icons.mjs`.
