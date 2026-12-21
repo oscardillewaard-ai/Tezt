@@ -1878,6 +1878,15 @@ dialog .toast {
   background: var(--line);
 }
 
+.seg-work,
+.seg-steady {
+  background: var(--bar);
+}
+
+.seg-rest {
+  background: #a5b4fc;
+}
+
 .run-bar .seg.past {
   opacity: 0.3;
 }
@@ -1913,6 +1922,17 @@ body.in-run main {
 }
 
 .run-player.ph-walk {
+  background: #c7d2fe;
+  color: #1e1b4b;
+}
+
+.run-player.ph-work,
+.run-player.ph-steady {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.run-player.ph-rest {
   background: #c7d2fe;
   color: #1e1b4b;
 }
@@ -1963,15 +1983,37 @@ body.in-run main {
   min-height: 1.4em;
 }
 
+.rp-doel {
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.3em;
+}
+
+.gids-box {
+  margin: 4px 0 12px;
+}
+
+.gids-stappen {
+  margin: 10px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
 .rp-next {
   margin-top: 6px;
   opacity: 0.75;
 }
 
+.run-player .seg-work,
+.run-player .seg-steady,
 .run-player .seg-run {
   background: #1c1917;
 }
 
+.run-player.ph-work .run-bar .seg.now,
+.run-player.ph-steady .run-bar .seg.now,
 .run-player.ph-run .run-bar .seg.now {
   outline-color: #1c1917;
 }
