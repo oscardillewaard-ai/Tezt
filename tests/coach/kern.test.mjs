@@ -424,3 +424,66 @@ test('Amsterdamse tijd, ook rond de zomertijd', () => {
   assert.equal(maandag('2026-12-13'), '2026-12-07')
   assert.equal(plusDagen('2027-02-28', 1), '2027-03-01')
 })
+
+// ---------- Schema's (kracht, klimmen) in het plan ----------
+
+const KRACHT = {
+  A: { naam: 'Gym A — benen', noot: 'eerst klimmen', oefeningen: [{ oefening: 'Barbell hip thrust', sets: '3 × 8–10', kopje: 'Heup' }, { oefening: 'Side plank', sets: '2 × 20 s', superset: true }, { oefening: 'Inlopen', sets: '1 × 10 min' }] },
+}
+const metSchema = (extra = {}, kracht = KRACHT) =>
+  normaliseerPlan(plan([{ datum: '2026-12-10', id: 'g1', sessie: 'Gym A', type: 'gym', schema: 'A', ...extra }], { kracht }))
+
+test('schema: komt als Tarapp-schema mee en is aan de training gekoppeld', () => {
+  const r = voegPlanSamen({ templates: [{ id: 'eigen', name: 'Push', exercises: [] }] }, metSchema(), { vandaag: VANDAAG })
+  assert.deepEqual(r.templates.map((t) => t.id), ['eigen', 'ct_oscar_A'])
+  const [a, b, c] = r.templates[1].exercises
+  assert.deepEqual([a.sets, a.reps, a.unit, a.section], [3, '8–10', 'reps', 'Heup'])
+  assert.deepEqual([b.sets, b.reps, b.unit, b.superset], [2, '20', 'sec', true])
+  assert.deepEqual([c.sets, c.reps, c.unit], [1, '600', 'sec'])
+  assert.equal(r.sessions[0].templateId, 'ct_oscar_A')
+  assert.deepEqual(r.blok.templateIds, ['ct_oscar_A'])
+})
+
+test('schema: bestaande training krijgt het schema als wijziging, een eigen keuze en een afgevinkte training blijven', () => {
+  const oud = voegPlanSamen({}, metSchema({ schema: undefined }, null), { vandaag: VANDAAG })
+  assert.equal(oud.sessions[0].templateId, '')
+  const r = voegPlanSamen(oud, metSchema(), { vandaag: VANDAAG })
+  assert.equal(r.sessions[0].templateId, 'ct_oscar_A')
+  assert.equal(r.telling.aangepast, 1)
+  const eigen = { ...oud, sessions: [{ ...oud.sessions[0], templateId: 'mijn' }] }
+  assert.equal(voegPlanSamen(eigen, metSchema(), { vandaag: VANDAAG }).sessions[0].templateId, 'mijn')
+  const klaar = { ...oud, sessions: [{ ...oud.sessions[0], done: true }] }
+  assert.equal(voegPlanSamen(klaar, metSchema(), { vandaag: VANDAAG }).sessions[0].templateId, '')
+})
+
+test('schema: zelfde inhoud laat je eigen aanpassing staan; nieuwe inhoud vervangt maar houdt je gewicht', () => {
+  const een = voegPlanSamen({}, metSchema(), { vandaag: VANDAAG })
+  een.templates[0].exercises[0].weight = '40'
+  const gelijk = voegPlanSamen(een, metSchema(), { vandaag: VANDAAG })
+  assert.equal(gelijk.templates[0], een.templates[0])
+  assert.equal(gelijk.wijzigingen.length, 0)
+  const k = structuredClone(KRACHT)
+  k.A.oefeningen[0].sets = '4 × 6'
+  const anders = voegPlanSamen(een, metSchema({}, k), { vandaag: VANDAAG })
+  assert.deepEqual([anders.templates[0].exercises[0].sets, anders.templates[0].exercises[0].weight], [4, '40'])
+  assert.match(anders.wijzigingen[0].titel, /Schema: Gym A/)
+})
+
+test('schema: vervallen schema verdwijnt, onbekende of kapotte schemas geven alleen een waarschuwing', () => {
+  const een = voegPlanSamen({}, metSchema(), { vandaag: VANDAAG })
+  const weg = voegPlanSamen(een, metSchema({ schema: undefined }, null), { vandaag: VANDAAG })
+  assert.deepEqual([weg.templates.length, weg.sessions[0].templateId], [0, ''])
+  const w = []
+  const p = normaliseerPlan(plan([{ datum: '2026-12-10', type: 'gym', schema: 'X' }], { kracht: { B: { naam: 'kapot' } } }), { waarschuw: (m) => w.push(m) })
+  assert.equal(p.sessies[0].schema, '')
+  assert.equal(w.length, 2)
+})
+
+test('volgorde: een nieuwe versie zet de trainingen van een dag in de volgorde van het plan', () => {
+  const g = { id: 'g', sessie: 'Gym', type: 'gym' }
+  const k = { id: 'k', sessie: 'Klimmen', type: 'klim' }
+  const p = (...sessies) => normaliseerPlan(plan([{ datum: '2026-12-10', sessies }]))
+  const een = voegPlanSamen({ sessions: [{ id: 'eigen', date: '2026-12-10' }] }, p(g, k), { vandaag: VANDAAG })
+  const twee = voegPlanSamen(een, p(k, g), { vandaag: VANDAAG })
+  assert.deepEqual(twee.sessions.map((s) => s.coachId || s.id), ['eigen', 'k', 'g'])
+})

@@ -125,7 +125,7 @@ export function pasPlanToe({ etag, plan, fout }) {
     wachtend()
     return null
   }
-  const voorbeeld = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen: true })
+  const voorbeeld = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks, templates: st.templates }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen: true })
   // Eerste plan (koppeling net aan, nog geen coachblok): er is niets van jou om te vervangen, dus meteen erin.
   if (!blok) {
     schrijf(LS.wacht, null)
@@ -157,10 +157,11 @@ export function wachtend() {
 /** Plan echt in de agenda zetten. */
 function voerDoor(n, etag, waarschuwingen = [], { overschrijfEigen = false, stil = false } = {}) {
   const st = ctx.getState()
-  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen })
+  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks, templates: st.templates }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen })
   for (const id of new Set(r.sessions.filter((s) => s.bron === 'coach').map((s) => s.typeId))) ctx.zorgVoorType(typeInfo(id))
   st.sessions = r.sessions
   st.blocks = r.blocks
+  st.templates = r.templates
   ctx.save()
   schrijf(LS.plan, { etag, versie: n.versie, naam: n.naam, opgehaald: Date.now(), telling: r.telling, wijzigingen: r.wijzigingen, waarschuwingen, fout: null })
   for (const w of waarschuwingen) console.warn(w)
@@ -199,7 +200,7 @@ export function openVoorstel() {
     return ctx.showToast(`Het nieuwe schema kon niet gelezen worden: ${e.message}`)
   }
   const st = ctx.getState()
-  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen: true })
+  const r = K.voegPlanSamen({ sessions: st.sessions, blocks: st.blocks, templates: st.templates }, n, { vandaag: dag(), profiel: ctx.appProfiel(), overschrijfEigen: true })
   ctx.openSheet(
     `
     <form method="dialog">
