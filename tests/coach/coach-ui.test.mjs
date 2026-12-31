@@ -121,13 +121,52 @@ test('briefing lezen en een vraag met één tik beantwoorden', async () => {
   assert.equal($('#coach-vandaag .coach-briefing-kaart .coach-badge'), null, 'gelezen: badge weg')
 })
 
-test('bericht: kaart met badge, "Gelezen" gaat terug als status', async () => {
+test('vragen: eigen regel zolang er iets open staat, met alleen de vragen in het venster', async () => {
+  assert.equal($('#coach-vandaag .coach-vragen'), null, 'net beantwoord: geen regel')
+  t.w.localStorage.removeItem('coach.antwoorden')
+  t.run('render()')
+  klik($('#coach-vandaag .coach-vragen'))
+  assert.equal($('#sheet .bf-kop'), null, 'niet de hele briefing')
+  klik([...doc.querySelectorAll('#sheet [data-optie]')].find((b) => b.textContent === 'Zwaar'))
+  assert.ok($('#sheet .bf-klaar'))
+  assert.equal($('#sheet [data-optie="Zwaar"]').getAttribute('aria-pressed'), 'true')
+  await wacht(50)
+  assert.equal(posts('/coach/antwoord').at(-1).antwoord, 'Zwaar')
+  klik($('#sheet #cancel'))
+  assert.equal($('#coach-vandaag .coach-vragen'), null, 'beantwoord: regel weg na sluiten')
+})
+
+test('tab Coach: wat op je wacht staat boven vandaag en de briefing; training van vandaag is af te vinken; geen emoji', () => {
+  const koppen = [...doc.querySelectorAll('#view .pref-head')].map((x) => x.textContent)
+  assert.deepEqual(koppen, ['Wacht op jou', 'Vandaag', 'Briefing', 'Terugkijken'])
+  assert.ok($('.coach-doen .coach-checkin'), 'check-in eerst')
+  assert.ok($('.coach-dag .check[data-id="run1"]'))
+  assert.ok($('.coach-dag .s-body.vast'), 'niet te verslepen buiten de agenda')
+  assert.doesNotMatch($('#view').textContent, /\p{Emoji_Presentation}|\uFE0F/u)
+})
+
+test('getypte notitie blijft staan als er intussen iets binnenkomt', () => {
+  const typ = (tekst) => {
+    const veld = $('#coach-vandaag [name=notitie]')
+    veld.value = tekst
+    veld.dispatchEvent(new t.w.Event('input', { bubbles: true }))
+  }
+  typ('slecht geslapen')
+  t.run('render()')
+  assert.equal($('#coach-vandaag [name=notitie]').value, 'slecht geslapen')
+  typ('')
+})
+
+test('bericht: openen toont de tekst en telt als gelezen, daarna staat het bij Eerdere berichten', async () => {
   const b = $('#coach-vandaag .coach-bericht')
   assert.match(b.textContent, /Welkom bij het plan/)
-  klik(b.querySelector('[data-c="gelezen"]'))
+  klik(b)
+  assert.match($('#sheet').textContent, /Rustig beginnen/)
+  klik($('#sheet #cancel'))
   await wacht(50)
   assert.equal($('#coach-vandaag .coach-bericht'), null)
   assert.deepEqual(posts('/coach/status').at(-1).berichten_gelezen, ['b1'])
+  assert.match($('#coach-root [data-vouw="berichten"]').textContent, /Welkom bij het plan/)
 })
 
 test('ochtend-check-in: één tik per vraag, lokaal bewaard en verstuurd, met verkeerslicht rood', async () => {
@@ -277,12 +316,12 @@ test('nieuw plan wacht op akkoord; na Toepassen wint de coach ook bij een zelf v
   assert.match($('.coach-toast').textContent, /Nieuw schema van je coach/)
   assert.ok($('#coach-vandaag .coach-voorstel'), 'kaart bovenaan Coach')
   assert.ok(doc.querySelector('.tabbar [data-tab="coach"]').classList.contains('stip'))
-  klik($('#coach-vandaag .coach-voorstel [data-c="voorstel"]'))
+  klik($('#coach-vandaag .coach-voorstel'))
   assert.match($('#sheet').textContent, /Jouw versie wordt vervangen/)
   assert.match($('#sheet').textContent, /Wandeling 10 km/)
   klik($('#sheet #later'))
   assert.ok($('#coach-vandaag .coach-voorstel'), 'Later: kaart blijft')
-  klik($('#coach-vandaag .coach-voorstel [data-c="voorstel"]'))
+  klik($('#coach-vandaag .coach-voorstel'))
   klik($('#sheet #toepassen'))
   await wacht(50)
   const za = state().sessions.find((s) => s.id === 'c_p-za')

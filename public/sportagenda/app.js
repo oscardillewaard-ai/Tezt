@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '60' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '61' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -192,10 +192,11 @@ const ICON_EMOJI = {
 // Kleine gekleurde icoontjes in kopjes, knoppen en labels (eerst emoji). Met "Emoji in plaats van icoontjes" weer emoji.
 const UI_EMOJI = {
   schemas: '📋', hardlopen: '🏃', doos: '📥', link: '🔗', bubbel: '💬', wedstrijd: '🏁', timer: '⏱️', boek: '📚', agenda: '📅',
-  herhaal: '🔁', horloge: '⌚', kracht: '💪', prullenbak: '🗑️', letop: '⚠️', been: '🦵', 'stip-geel': '🟡', 'stip-rood': '🔴',
+  herhaal: '🔁', horloge: '⌚', kracht: '💪', prullenbak: '🗑️', letop: '⚠️', been: '🦵', 'stip-geel': '🟡', 'stip-rood': '🔴', 'stip-groen': '🟢',
+  krant: '📰', zon: '☀️', maan: '💤', vraag: '❓', werk: '🚛', plus: '➕', min: '➖', kruis: '❌', potlood: '✏️', pin: '📌', overslaan: '⏭️', vink: '✅', fietsen: '🚴', voeding: '🍽️',
 }
 const uico = (name) =>
-  emojiGekozen() ? `${UI_EMOJI[name]} ` : `<span class="ui-ico ui-${name}">${svgIcon(name.startsWith('stip') ? 'stip' : name)}</span>`
+  emojiGekozen() && UI_EMOJI[name] ? `${UI_EMOJI[name]} ` : `<span class="ui-ico ui-${name}">${svgIcon(name.startsWith('stip') ? 'stip' : name)}</span>`
 const iconOrEmoji = (name, cls = '') =>
   emojiGekozen() && ICON_EMOJI[name] ? `<span class="emo-ico ${cls}">${ICON_EMOJI[name]}</span>` : svgIcon(name, cls)
 function renderTabIcons() {
@@ -613,6 +614,11 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 61,
+    profielen: ['oscar'],
+    items: ['📋 De tab Coach is opnieuw ingedeeld: bovenaan wat op je wacht (check-in, nieuw schema, vragen en berichten), daarna je training van vandaag en de briefing. Emoji zijn daar nu icoontjes, en je beantwoordt vragen zonder de hele briefing door te scrollen'],
+  },
   {
     v: 60,
     profielen: ['oscar'],
@@ -1277,7 +1283,8 @@ function renderMonth() {
 }
 
 const COACH_REDENEN = { pijn: 'pijn', moe: 'moe', ziek: 'ziek', werk: 'werk', tijd: 'geen tijd', weer: 'weer', anders: 'anders' }
-function sessionRow(s) {
+// [vast]: buiten de agenda (tab Coach), dus niet te verslepen.
+function sessionRow(s, { vast = false } = {}) {
   const t = typeById(s.typeId)
   const tpl = s.templateId && templateById(s.templateId)
   const busy = (s.log && !s.log.endedAt) || (s.runLog && !s.runLog.endedAt)
@@ -1302,13 +1309,13 @@ function sessionRow(s) {
     .join(' · ')
   // Coachtraining met een status ("Niet gedaan of anders?"): zichtbaar in de agenda.
   const cs = s.bron === 'coach' && !s.done ? s.coachStatus : null
-  const csLabel = cs ? `${cs.status === 'overgeslagen' ? '⏭ Niet gedaan' : '✎ Anders gedaan'}${COACH_REDENEN[cs.reden] ? ` · ${COACH_REDENEN[cs.reden]}` : ''}` : ''
+  const csLabel = cs ? `${cs.status === 'overgeslagen' ? 'Niet gedaan' : 'Anders gedaan'}${COACH_REDENEN[cs.reden] ? ` · ${COACH_REDENEN[cs.reden]}` : ''}` : ''
   const csBadge = cs ? ` <span class="coach-status-badge ${cs.status}" title="${esc(cs.reden_tekst || csLabel)}">${esc(csLabel)}</span>` : ''
   return `
     <div class="session ${s.done ? 'done' : ''}${cs ? ` coach-${cs.status}` : ''} ${s.planId ? 'plan' : ''} ${s.blockId ? 'block' : ''}">
       <button class="check" data-action="toggle" data-id="${s.id}" aria-label="${s.done ? 'Markeer als niet gedaan' : 'Afvinken'}">${s.done ? CHECK_ICON : ''}</button>
-      <button class="s-body" data-action="edit" data-id="${s.id}">
-        <span class="s-title">${cs ? `<span class="coach-status-ico ${cs.status}" aria-label="${esc(csLabel)}">${cs.status === 'overgeslagen' ? '⏭' : '✎'}</span> ` : ''}${typeIcon(t)}${esc(s.title || t.name)}${s.planId ? ' <span class="plan-badge">5K</span>' : ''}${s.blockWeek ? ` <span class="block-badge">${esc(s.blockWeek)}</span>` : ''}${shin}</span>
+      <button class="s-body${vast ? ' vast' : ''}" data-action="edit" data-id="${s.id}">
+        <span class="s-title">${cs ? `<span class="coach-status-ico ${cs.status}" aria-label="${esc(csLabel)}">${uico(cs.status === 'overgeslagen' ? 'overslaan' : 'potlood')}</span>` : ''}${typeIcon(t)}${esc(s.title || t.name)}${s.planId ? ' <span class="plan-badge">5K</span>' : ''}${s.blockWeek ? ` <span class="block-badge">${esc(s.blockWeek)}</span>` : ''}${shin}</span>
         ${meta || flags || csBadge ? `<span class="s-meta">${csBadge ? `${csBadge} ` : ''}${flags}${meta}</span>` : ''}
       </button>
     </div>`
@@ -1923,11 +1930,15 @@ function renderTabbar() {
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab))
 }
 
-// Tab Coach: check-in, verkeerslicht, briefing en berichten bovenaan; verbinding en archief eronder.
+// Tab Coach: wat op je wacht, vandaag en de briefing (mountVandaag); daaronder terugkijken en verbinding (mountMeer).
 const renderCoachTab = () => {
   title.textContent = 'Coach'
   // Gewicht komt via HealthBridge (Zepp → daily.csv), dus hier geen knop om het in te vullen.
-  return `<div id="coach-vandaag"></div><div id="coach-root"><p class="muted">Laden…</p></div><p class="muted coach-instellingen">Coachkoppeling en ochtend-check-in aan of uit: Meer → Coach. Herinneringen: Meer → Meldingen.</p>`
+  return `<div id="coach-vandaag"></div><div id="coach-root"><p class="muted">Laden…</p></div>
+    <div class="coach-instellingen">
+      <button type="button" class="linkbtn" data-action="goto-meer" data-page="coach">Coach instellen</button>
+      <button type="button" class="linkbtn" data-action="goto-meer" data-page="meldingen">Herinneringen</button>
+    </div>`
 }
 
 const renderVoedingTab = () => {
@@ -2099,6 +2110,10 @@ function coachCtx() {
     painSpots,
     coachAan,
     checkinAan,
+    icoon: uico,
+    emoji: emojiGekozen(),
+    pijl: svgIcon('pijl'),
+    sessieRijen: (lijst) => sortSessions(lijst).map((s) => sessionRow(s, { vast: true })).join(''),
     naTekenen: () => fitAgenda(),
     tabStip: () => renderTabbar(),
     // Activiteit uit het plan zorgen dat hij bestaat (standaardlijst eerst, anders die van de coach).
@@ -5859,7 +5874,7 @@ const elementAt = (x, y) => (Number.isFinite(x) ? document.elementFromPoint(x, y
 // Agenda: training naar een andere dag slepen.
 makeDraggable(view, {
   item: '.session',
-  handle: '.s-body',
+  handle: '.s-body:not(.vast)',
   delay: 350,
   scroller: window,
   onStart: () => {
@@ -6017,6 +6032,12 @@ const actions = {
     render()
     window.scrollTo(0, 0)
   },
+  'goto-meer': (el) => {
+    ui.tab = 'meer'
+    ui.morePage = el.dataset.page
+    render()
+    window.scrollTo(0, 0)
+  },
   'view-menu': () => openViewSheet(),
   'set-reminder': (el) => {
     state.settings ||= {}
@@ -6170,7 +6191,7 @@ view.addEventListener('change', (e) => {
     meldingenOpnieuw()
     if (e.target.checked) startCoach()
     else coachMod?.stop()
-    showToast(e.target.checked ? 'Coachkoppeling staat aan 📋' : 'Coachkoppeling staat uit. Je gegevens blijven bewaard.')
+    showToast(e.target.checked ? 'Coachkoppeling staat aan' : 'Coachkoppeling staat uit. Je gegevens blijven bewaard.')
   }
   render()
 })

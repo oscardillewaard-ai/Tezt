@@ -72,6 +72,19 @@ const ICON_PATHS = {
   been: '<path d="M10 3v7.5l-1.5 6 .5 4.5h7.5c0-1.5-1.5-2-3.5-2.5l-.5-3 1-5.5V3"/>',
   // Strava: bergtoppen (eigen tekening, niet het Strava-logo).
   strava: '<path d="M3.5 19 10 6l6.5 13"/><path d="M13 13l2.5-5 5 11"/>',
+  // Coach: briefing, check-in, vragen en wijzigingen in het schema
+  krant: '<path d="M4 5h12.5v13a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z"/><path d="M16.5 9.5h4V18a2 2 0 0 1-2 2"/><path d="M7.5 8.5h5.5v3.5H7.5zM7.5 15.5h5.5"/>',
+  zon: '<circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/>',
+  maan: '<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>',
+  vraag: '<circle cx="12" cy="12" r="8.7"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2.9-1.2 1.8"/><circle cx="12" cy="16.6" r="1" fill="currentColor" stroke="none"/>',
+  werk: '<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.8A1.3 1.3 0 0 1 10.3 4.5h3.4A1.3 1.3 0 0 1 15 5.8v1.7M3.5 12.5h17"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  min: '<path d="M5 12h14"/>',
+  kruis: '<path d="M6 6l12 12M18 6 6 18"/>',
+  potlood: '<path d="M4.5 19.5l1-4.2L16 4.8a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L8.7 18.5z"/><path d="M14 6.8l3.2 3.2"/>',
+  pin: '<path d="M9 3.5h6M10 3.5v6l-3 3.5h10l-3-3.5v-6M12 13v7.5"/>',
+  overslaan: '<path d="M5.5 6v12l8.5-6z"/><path d="M18 6v12"/>',
+  pijl: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
   stip: '<circle cx="12" cy="12" r="6.5" fill="currentColor" stroke="none"/>',
   hartje:
     '<path d="M12 20.5s-7.6-4.5-9.4-9.2C1.4 8.1 3.5 4.8 6.9 4.8c2 0 3.6 1.1 5.1 2.9 1.5-1.8 3.1-2.9 5.1-2.9 3.4 0 5.5 3.3 4.3 6.5-1.8 4.7-9.4 9.2-9.4 9.2z" fill="currentColor" stroke="none"/>',

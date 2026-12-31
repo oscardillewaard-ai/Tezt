@@ -3,7 +3,7 @@ import './nep-opslag.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { alleBriefings, balkProcent, bewaar, kaartHtml, microStatus, nieuwste, renderBriefing, tonenVragen } from '../../public/sportagenda/coach/briefing.js'
+import { alleBriefings, balkProcent, bewaar, kaartHtml, microStatus, nieuwste, openVragenVan, renderBriefing, tonenVragen } from '../../public/sportagenda/coach/briefing.js'
 import { LS } from '../../public/sportagenda/coach/opslag.js'
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
@@ -176,7 +176,7 @@ test('bewaren: nieuw of gewijzigd = true, ouder dan 30 dagen opgeruimd; kaart me
   let k = doc(kaartHtml(ctx, '2027-01-14'))
   assert.ok(k.querySelector('.coach-badge'), 'nieuwe briefing: badge')
   assert.match(k.textContent, /Skiberg/)
-  assert.match(k.textContent, /1 vraag voor jou/)
+  assert.equal(openVragenVan('2027-01-14').vragen.length, 1, 'vraag staat open')
   localStorage.setItem(LS.briefingGezien, JSON.stringify('2027-01-14|2027-01-14T05:47:00+01:00'))
   k = doc(kaartHtml(ctx, '2027-01-14'))
   assert.equal(k.querySelector('.coach-badge'), null, 'gelezen: geen badge meer')

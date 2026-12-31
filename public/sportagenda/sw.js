@@ -1,6 +1,6 @@
 // Network-first: haal altijd de nieuwste versie op als er internet is, val
 // terug op de cache als je offline bent (bijv. in de gym zonder bereik).
-const CACHE = 'sportagenda-v60'
+const CACHE = 'sportagenda-v61'
 const SHELL = [
   './',
   'index.html',
@@ -46,7 +46,7 @@ const VOEDING = [
 ]
 
 // De coachkoppeling (coach/) idem: pas als hij aanstaat, dan ook voor offline.
-const COACH = ['coach/ui.js', 'coach/kern.js', 'coach/opslag.js', 'coach/sync.js', 'coach/briefing.js', 'coach/pijn.js', 'coach/coach.css']
+const COACH = ['coach/ui.js', 'coach/kern.js', 'coach/opslag.js', 'coach/sync.js', 'coach/briefing.js', 'coach/iconen.js', 'coach/pijn.js', 'coach/coach.css']
 
 self.addEventListener('message', (event) => {
   const lijst = { 'voeding-precache': VOEDING, 'coach-precache': COACH }[event.data?.type]
