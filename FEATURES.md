@@ -4,7 +4,7 @@ Overzicht van alles wat **Tarapp** (`public/sportagenda/`) kan, met de bestanden
 nieuwe feature bouwt, zodat je hergebruikt wat er al is. **Werk dit bestand bij in elke PR die functionaliteit
 toevoegt, wijzigt of verwijdert.** Onderaan staan kort de andere apps in deze repo.
 
-Stand: Tarapp v61 (`APP_VERSION` in `app.js`). Tenzij anders vermeld staat alles in `public/sportagenda/app.js`;
+Stand: Tarapp v62 (`APP_VERSION` in `app.js`). Tenzij anders vermeld staat alles in `public/sportagenda/app.js`;
 de kopjes tussen haakjes zijn de `// ---------- … ----------`-secties daarin, zodat je ze snel vindt.
 
 ## Basis
