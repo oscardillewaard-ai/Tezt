@@ -23,6 +23,7 @@
 }
 
 .coach-tekst {
+  overflow-wrap: anywhere;
   white-space: pre-line;
   margin: 4px 0 8px;
 }
@@ -220,6 +221,15 @@
 .coach-dag .s-body {
   min-height: 44px;
   margin: -4px 0;
+}
+/* De notitie van de coach kan lang zijn: hooguit twee regels, nooit breder dan de kaart. Een te brede regel
+   rekt op Android de hele pagina op, en dan schuift ook elk venster naar rechts uit beeld. */
+.coach-dag .s-meta {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .coach-dag .check {
   position: relative;
@@ -538,6 +548,11 @@
 .bf-sectie h4 {
   font-size: 0.88rem;
   margin: 10px 0 4px;
+}
+.bf-sectie li,
+.bf-vraag p,
+.bf-kop {
+  overflow-wrap: anywhere;
 }
 .bf-sectie ul {
   margin: 0;

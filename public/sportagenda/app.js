@@ -3,7 +3,7 @@
 // ---------- Opslag ----------
 
 const KEY = 'sportagenda.v1' // oude naam bewust behouden: hier staan de gegevens
-const APP_VERSION = '61' // ophogen bij elke release, samen met CACHE in sw.js
+const APP_VERSION = '62' // ophogen bij elke release, samen met CACHE in sw.js
 
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4)
 
@@ -614,6 +614,11 @@ function afterTick(s, big = false) {
 // Nieuwste bovenaan. Bij een release: APP_VERSION ophogen en hier een regel toevoegen.
 // Optioneel profielen: ['oscar'] = alleen voor die profielen (zonder profiel telt als Tara).
 const CHANGELOG = [
+  {
+    v: 62,
+    profielen: ['oscar'],
+    items: ['🐛 Tab Coach en de briefing passen weer op je scherm, ook als de coach een lange notitie bij een training zet'],
+  },
   {
     v: 61,
     profielen: ['oscar'],
