@@ -6,6 +6,7 @@
 import { amsDatum, plusDagen } from './kern.js'
 import { LS, lees, schrijf } from './opslag.js'
 import { haalBriefing, verstuur } from './sync.js'
+import { coachTekst } from './iconen.js'
 
 const BEWAAR_DAGEN = 30
 const ARCHIEF_DAGEN = 14
@@ -13,6 +14,7 @@ const MAG_ID = /^[\p{L}\p{N}_.:-]{1,80}$/u
 // Wat de ochtend-check-in al vraagt, stelt de briefing niet nog eens (afspraak met de coach; dit is de vangrail).
 const AL_IN_CHECKIN = /^(pijn|knie|hiel)(\b|[-_])/i
 
+const dagNaam = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00`).toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }) : String(d))
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o)
 const tekstVan = (v, max = 2000) => (v === null || v === undefined ? '' : typeof v === 'object' ? '' : String(v).slice(0, max))
 const getal = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -56,14 +58,15 @@ const antwoorden = () => {
 
 // ---------- Weergave (puur) ----------
 
-function sectieHtml(s, esc) {
+// esc = veilige tekst (ook in attributen); t = veilige tekst met iconen in plaats van emoji (alleen als inhoud).
+function sectieHtml(s, esc, t) {
   if (!isObj(s)) return ''
   const titel = tekstVan(s.titel, 120)
-  const kop = titel ? `<h3>${esc(titel)}</h3>` : ''
-  if (s.type === 'tekst' || (!s.type && s.tekst)) return tekstVan(s.tekst) ? `<section class="bf-sectie">${kop}<p class="coach-tekst">${esc(tekstVan(s.tekst))}</p></section>` : ''
+  const kop = titel ? `<h3>${t(titel)}</h3>` : ''
+  if (s.type === 'tekst' || (!s.type && s.tekst)) return tekstVan(s.tekst) ? `<section class="bf-sectie">${kop}<p class="coach-tekst">${t(tekstVan(s.tekst))}</p></section>` : ''
   if (s.type === 'lijst') {
     const items = (Array.isArray(s.items) ? s.items : []).map((x) => (isObj(x) ? tekstVan(x.tekst ?? x.titel, 500) : tekstVan(x, 500))).filter(Boolean)
-    return items.length ? `<section class="bf-sectie">${kop}<ul>${items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>` : ''
+    return items.length ? `<section class="bf-sectie">${kop}<ul>${items.map((x) => `<li>${t(x)}</li>`).join('')}</ul></section>` : ''
   }
   if (s.type === 'tabel') {
     const kol = (Array.isArray(s.kolommen) ? s.kolommen : []).map((k) => tekstVan(k, 60))
@@ -72,9 +75,9 @@ function sectieHtml(s, esc) {
     const n = Math.max(kol.length, ...rijen.map((r) => r.length))
     const vul = (r) => Array.from({ length: n }, (_, i) => r[i] ?? '')
     const isGetal = (c) => /^[\s~±≈<>≤≥+\-–]*\d[\d.,\s]*(%|km|hm|kg|min|u|uur|kcal|g|bpm)?$/i.test(c)
-    return `<section class="bf-sectie">${kop}<div class="bf-tabel-wrap"><table class="bf-tabel">${kol.length ? `<thead><tr>${vul(kol).map((k) => `<th>${esc(k)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rijen.map((r) => `<tr>${vul(r).map((c) => `<td${isGetal(c) ? ' class="getal"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`
+    return `<section class="bf-sectie">${kop}<div class="bf-tabel-wrap"><table class="bf-tabel">${kol.length ? `<thead><tr>${vul(kol).map((k) => `<th>${t(k)}</th>`).join('')}</tr></thead>` : ''}<tbody>${rijen.map((r) => `<tr>${vul(r).map((c) => `<td${isGetal(c) ? ' class="getal"' : ''}>${t(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></section>`
   }
-  if (s.type === 'balken') return balkenHtml(s, kop, esc)
+  if (s.type === 'balken') return balkenHtml(s, kop, esc, t)
   return '' // onbekend sectietype: overslaan
 }
 
@@ -85,7 +88,7 @@ export function balkenItems(s) {
     .filter((x) => x && getal(x.waarde) !== null && tekstVan(x.label, 30))
     .slice(0, 16)
 }
-function balkenHtml(s, kop, esc) {
+function balkenHtml(s, kop, esc, t) {
   const items = balkenItems(s)
   if (!items.length) return ''
   const e = tekstVan(s.eenheid, 12)
@@ -102,7 +105,7 @@ function balkenHtml(s, kop, esc) {
     })
     .join('')
   const voet = tekstVan(s.tekst, 400)
-  return `<section class="bf-sectie">${kop}<div class="bf-kolommen" role="img" aria-label="${esc(tekstVan(s.titel, 120) || 'grafiek')}">${kol}</div>${e ? `<p class="bf-kolom-eenheid">${esc(e)}${items.some((x) => getal(x.doel) !== null) ? ' · streepje = doel' : ''}</p>` : ''}${voet ? `<p class="coach-tekst">${esc(voet)}</p>` : ''}</section>`
+  return `<section class="bf-sectie">${kop}<div class="bf-kolommen" role="img" aria-label="${esc(tekstVan(s.titel, 120) || 'grafiek')}">${kol}</div>${e ? `<p class="bf-kolom-eenheid">${esc(e)}${items.some((x) => getal(x.doel) !== null) ? ' · streepje = doel' : ''}</p>` : ''}${voet ? `<p class="coach-tekst">${t(voet)}</p>` : ''}</section>`
 }
 
 // Verkeerslicht vooraan de kop (🟢/🟡/🔴): als gekleurd label tonen.
@@ -160,7 +163,7 @@ function microsHtml(lijst, esc) {
     .join('')}</tbody></table>`
 }
 
-function voedingHtml(v, esc) {
+function voedingHtml(v, esc, t, ico) {
   if (!isObj(v)) return ''
   const doel = isObj(v.doel) ? v.doel : {}
   const g = isObj(v.gisteren) ? v.gisteren : {}
@@ -176,12 +179,12 @@ function voedingHtml(v, esc) {
   if (bw) blokken.push(`<h4>Weekgemiddelde${getal(w.dagen_volledig) !== null ? ` <span class="muted">(${nl(w.dagen_volledig)} dagen volledig)</span>` : ''}</h4>${bw}`)
   const mi = microsHtml(v.micros, esc)
   if (mi) blokken.push(`<h4>Micro's</h4>${mi}`)
-  const tips = (Array.isArray(v.tips) ? v.tips : []).map((t) => tekstVan(t, 300)).filter(Boolean)
-  if (tips.length) blokken.push(`<h4>Tips</h4><ul>${tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`)
-  return blokken.length ? `<section class="bf-sectie bf-voeding"><h3>🍽️ Voeding</h3>${blokken.join('')}</section>` : ''
+  const tips = (Array.isArray(v.tips) ? v.tips : []).map((x) => tekstVan(x, 300)).filter(Boolean)
+  if (tips.length) blokken.push(`<h4>Tips</h4><ul>${tips.map((x) => `<li>${t(x)}</li>`).join('')}</ul>`)
+  return blokken.length ? `<section class="bf-sectie bf-voeding"><h3>${ico('voeding')}Voeding</h3>${blokken.join('')}</section>` : ''
 }
 
-function herstelHtml(h, esc) {
+function herstelHtml(h, esc, t, ico) {
   if (!isObj(h)) return ''
   const slaap = getal(h.slaap_min)
   const tegels = [
@@ -192,23 +195,23 @@ function herstelHtml(h, esc) {
   ].filter(Boolean)
   const sig = (Array.isArray(h.signalen) ? h.signalen : []).map((s) => tekstVan(s, 200)).filter(Boolean)
   if (!tegels.length && !sig.length) return ''
-  return `<section class="bf-sectie"><h3>💤 Herstel</h3>${tegels.length ? `<div class="detail-stats">${tegels.map(([w, e]) => `<div><strong>${esc(w)}</strong><span>${esc(e)}</span></div>`).join('')}</div>` : ''}${sig.length ? `<ul>${sig.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}</section>`
+  return `<section class="bf-sectie"><h3>${ico('maan')}Herstel</h3>${tegels.length ? `<div class="detail-stats">${tegels.map(([w, e]) => `<div><strong>${esc(w)}</strong><span>${esc(e)}</span></div>`).join('')}</div>` : ''}${sig.length ? `<ul>${sig.map((s) => `<li>${t(s)}</li>`).join('')}</ul>` : ''}</section>`
 }
 
 /** Vragen die getoond worden (geldige id, niet wat de check-in al vraagt). */
 export const tonenVragen = (b) => (Array.isArray(b?.vragen) ? b.vragen : []).filter((q) => isObj(q) && MAG_ID.test(q.id || '') && tekstVan(q.tekst) && !AL_IN_CHECKIN.test(q.id)).slice(0, 10)
 
-function vragenHtml(b, datum, esc, gegeven) {
+function vragenHtml(b, datum, esc, t, ico, gegeven, { kop = true } = {}) {
   const vragen = tonenVragen(b)
   if (!vragen.length) return ''
-  return `<section class="bf-sectie bf-vragen"><h3>❓ Vragen van de coach</h3>${vragen
+  return `<section class="bf-sectie bf-vragen">${kop ? `<h3>${ico('vraag')}Vragen van de coach</h3>` : ''}${vragen
     .map((q) => {
       const a = gegeven[`${datum}|${q.id}`] || {}
       const opties = (Array.isArray(q.opties) ? q.opties : []).map((o) => tekstVan(o, 60)).filter(Boolean).slice(0, 8)
       return `<div class="bf-vraag" data-vraag="${esc(q.id)}">
-        <p>${esc(tekstVan(q.tekst, 300))}${a.antwoord || a.tekst ? ' <span class="bf-klaar">✓</span>' : ''}</p>
-        ${opties.length ? `<div class="coach-chips">${opties.map((o) => `<button type="button" data-optie="${esc(o)}" class="${a.antwoord === o ? 'on' : ''}">${esc(o)}</button>`).join('')}</div>` : ''}
-        ${q.vrij || !opties.length ? `<div class="bf-vrij"><input type="text" maxlength="300" placeholder="Kort antwoord (mag leeg)" value="${esc(a.tekst || '')}" /><button type="button" class="btn" data-stuur>Stuur</button></div>` : ''}
+        <p>${t(tekstVan(q.tekst, 300))}${a.antwoord || a.tekst ? klaarHtml(ico) : ''}</p>
+        ${opties.length ? `<div class="coach-chips">${opties.map((o) => `<button type="button" data-optie="${esc(o)}" class="${a.antwoord === o ? 'on' : ''}" aria-pressed="${a.antwoord === o}">${t(o)}</button>`).join('')}</div>` : ''}
+        ${q.vrij || !opties.length ? `<div class="bf-vrij"><input type="text" maxlength="300" aria-label="Kort antwoord" placeholder="${opties.length ? 'Toelichting (mag leeg)' : 'Kort antwoord'}" value="${esc(a.tekst || '')}" /><button type="button" class="btn" data-stuur>Stuur</button></div>` : ''}
       </div>`
     })
     .join('')}</section>`
@@ -216,26 +219,28 @@ function vragenHtml(b, datum, esc, gegeven) {
 
 /**
  * De hele briefing als HTML. [esc] maakt tekst veilig. Gooit nooit: bij iets onverwachts een korte melding.
- * @param {object} b de briefing   @param {object} o { esc, datum, antwoorden }
+ * @param {object} b de briefing   @param {object} o { esc, datum, antwoorden, tekst, icoon }
  */
-export function renderBriefing(b, { esc, datum = b?.datum, antwoorden: gegeven = {} } = {}) {
+export function renderBriefing(b, { esc, datum = b?.datum, antwoorden: gegeven = {}, tekst: t = esc, icoon: ico = () => '' } = {}) {
   try {
     if (!isObj(b)) return '<p class="muted">Deze briefing kan niet gelezen worden.</p>'
     const kop = tekstVan(b.kop, 300)
     const modus = tekstVan(b.modus, 20)
     const delen = [
-      `<p class="muted">${modus && modus !== 'dag' ? `${esc(modus.charAt(0).toUpperCase() + modus.slice(1))}briefing · ` : ''}${datum ? esc(datum) : ''}${tekstVan(b.gemaakt) ? ` · ${esc(tekstVan(b.gemaakt).slice(11, 16))}` : ''}</p>`,
-      kop ? (({ licht, tekst }) => `<p class="bf-kop bf-kop-groot">${lichtPil(licht)} ${esc(tekst)}</p>`)(kopDelen(kop)) : '',
-      ...(Array.isArray(b.secties) ? b.secties.slice(0, 30).map((s) => sectieHtml(s, esc)) : []),
-      voedingHtml(b.voeding, esc),
-      herstelHtml(b.herstel, esc),
-      vragenHtml(b, datum, esc, gegeven),
+      `<p class="muted">${modus && modus !== 'dag' ? `${esc(modus.charAt(0).toUpperCase() + modus.slice(1))}briefing · ` : ''}${datum ? esc(dagNaam(datum)) : ''}${tekstVan(b.gemaakt) ? ` · ${esc(tekstVan(b.gemaakt).slice(11, 16))}` : ''}</p>`,
+      kop ? (({ licht, tekst }) => `<p class="bf-kop bf-kop-groot">${lichtPil(licht)} ${t(tekst)}</p>`)(kopDelen(kop)) : '',
+      ...(Array.isArray(b.secties) ? b.secties.slice(0, 30).map((s) => sectieHtml(s, esc, t)) : []),
+      voedingHtml(b.voeding, esc, t, ico),
+      herstelHtml(b.herstel, esc, t, ico),
+      vragenHtml(b, datum, esc, t, ico, gegeven),
     ]
     return delen.filter(Boolean).join('')
   } catch {
     return '<p class="muted">Deze briefing kan niet helemaal getoond worden.</p>'
   }
 }
+
+const klaarHtml = (ico) => ` <span class="bf-klaar" role="img" aria-label="beantwoord">${ico('vink')}</span>`
 
 /** Is er een recente briefing die nog niet geopend is? (stip op de Coach-tab) */
 export function nieuweBriefing(vandaag = amsDatum()) {
@@ -260,13 +265,16 @@ export function kaartTegels(b) {
   return uit.slice(0, 4)
 }
 
-/** Kaart bovenaan de tab Coach (leeg als er geen recente briefing is). */
-export function kaartHtml(ctx, vandaag = amsDatum()) {
+/**
+ * Kaart op de tab Coach (leeg als er geen recente briefing is). [licht] = kleur van je eigen check-in:
+ * die staat al bij Vandaag, dus het label van de coach komt er alleen bij als het iets anders zegt.
+ */
+export function kaartHtml(ctx, vandaag = amsDatum(), { licht: eigenLicht = null } = {}) {
   const n = nieuwste(vandaag)
   if (!n) return ''
+  const t = coachTekst(ctx)
   const { datum, briefing: b } = n
   const nieuw = !isGezien(datum, b)
-  const open = tonenVragen(b).filter((q) => !antwoorden()[`${datum}|${q.id}`]).length
   const { licht, tekst } = kopDelen(tekstVan(b.kop, 300))
   const tegels = kaartTegels(b)
   const grafiek = (Array.isArray(b.secties) ? b.secties : []).find((s) => isObj(s) && s.type === 'balken' && balkenItems(s).length)
@@ -274,16 +282,20 @@ export function kaartHtml(ctx, vandaag = amsDatum()) {
     ? (() => {
         const items = balkenItems(grafiek).slice(-6)
         const max = Math.max(...items.map((x) => x.waarde), 0) || 1
-        return `<span class="hero-grafiek"><span class="hero-grafiek-titel">${ctx.esc(tekstVan(grafiek.titel, 40))}</span><span class="hero-staven">${items.map((x) => `<span class="hero-staaf${x.gepland ? ' gepland' : ''}" style="height:${Math.max(4, Math.round((x.waarde / max) * 100))}%" title="${ctx.esc(tekstVan(x.label, 30))}: ${nl(x.waarde, 1)}"></span>`).join('')}</span></span>`
+        const e = tekstVan(grafiek.eenheid, 12)
+        return `<span class="kaart-grafiek"><span class="kaart-klein">${t(tekstVan(grafiek.titel, 40))}${e ? ` (${ctx.esc(e)})` : ''}</span><span class="kaart-staven">${items.map((x) => `<span class="kaart-kolom"><span class="kaart-getal">${nl(x.waarde, 1)}</span><span class="kaart-baan"><span class="kaart-staaf${x.gepland ? ' gepland' : ''}" style="height:${Math.max(4, Math.round((x.waarde / max) * 100))}%"></span></span><span class="kaart-klein">${ctx.esc(tekstVan(x.label, 30))}</span></span>`).join('')}</span></span>`
       })()
     : ''
   return `
-    <button type="button" class="coach-briefing-kaart coach-hero" data-briefing="${datum}">
-      <span class="hero-top"><span class="hero-label">📰 Briefing · ${ctx.esc(datum === vandaag ? 'vandaag' : datum)}</span>${nieuw ? '<span class="coach-badge">Nieuw</span>' : ''}</span>
-      ${tekst ? `<span class="bf-kop hero-kop">${lichtPil(licht)} ${ctx.esc(tekst)}</span>` : ''}
-      ${tegels.length || mini ? `<span class="hero-tegels">${tegels.map(([w, e, k]) => `<span class="hero-tegel ${k || ''}"><strong>${ctx.esc(w)}</strong><small>${ctx.esc(e)}</small></span>`).join('')}${mini}</span>` : ''}
-      <span class="hero-voet">${open ? `<span class="hero-vragen">❓ ${open} ${open === 1 ? 'vraag' : 'vragen'} voor jou</span>` : '<span></span>'}<span class="hero-lees">Lees de briefing ›</span></span>
-    </button>`
+    <section class="coach-lezen" aria-label="Briefing">
+      <h2 class="pref-head">Briefing${datum === vandaag ? '' : ` van ${ctx.esc(dagNaam(datum))}`}</h2>
+      <button type="button" class="card coach-briefing-kaart" data-briefing="${datum}">
+        ${tekst || nieuw ? `<span class="bf-kop">${licht && licht[0] !== eigenLicht ? `${lichtPil(licht)} ` : ''}${t(tekst)}${nieuw ? ' <span class="coach-badge">Nieuw</span>' : ''}</span>` : ''}
+        ${tegels.length ? `<span class="kaart-tegels">${tegels.map(([w, e, k]) => `<span class="kaart-tegel ${k || ''}"><strong>${ctx.esc(w)}</strong><small>${ctx.esc(e)}</small></span>`).join('')}</span>` : ''}
+        ${mini}
+        <span class="kaart-lees"><span>Lees de briefing</span><span class="rij-pijl">${ctx.pijl ?? ''}</span></span>
+      </button>
+    </section>`
 }
 
 export function koppelKaart(el, ctx) {
@@ -301,8 +313,8 @@ export function openBriefing(datum, ctx) {
   ctx.openSheet(
     `
     <form method="dialog" class="coach-briefing">
-      <h2 class="bf-titel" tabindex="-1">📰 Coachbriefing</h2>
-      ${renderBriefing(b, { esc: ctx.esc, datum, antwoorden: antwoorden() })}
+      <h2 class="bf-titel" tabindex="-1">${ctx.icoon?.('krant') ?? ''}Coachbriefing</h2>
+      ${renderBriefing(b, { esc: ctx.esc, datum, antwoorden: antwoorden(), tekst: coachTekst(ctx), icoon: ctx.icoon })}
       <div class="actions"><button type="button" class="btn" id="cancel">Sluiten</button></div>
     </form>`,
     () => {},
@@ -313,18 +325,54 @@ export function openBriefing(datum, ctx) {
   sh.scrollTop = 0
   sh.querySelector('#cancel').onclick = () => {
     ctx.closeSheet()
-    ctx.render()
   }
+  // Hoe het venster ook dichtgaat (knop, terugknop): de tab Coach bijwerken.
+  sh.addEventListener('close', () => ctx.render(), { once: true })
+  koppelVragen(sh, datum, ctx)
+}
+
+/** De vragen die nog open staan van de nieuwste briefing: { datum, vragen }, of null. */
+export function openVragenVan(vandaag = amsDatum()) {
+  const n = nieuwste(vandaag)
+  const vragen = n ? tonenVragen(n.briefing).filter((q) => !antwoorden()[`${n.datum}|${q.id}`]) : []
+  return vragen.length ? { datum: n.datum, vragen } : null
+}
+
+/** Alleen de vragen, zonder de hele briefing ervoor. */
+export function openVragen(datum, ctx) {
+  const b = alleBriefings()[datum]
+  if (!b) return
+  ctx.openSheet(
+    `
+    <form method="dialog" class="coach-briefing">
+      <h2 class="bf-titel" tabindex="-1">Vragen van je coach</h2>
+      ${vragenHtml(b, datum, ctx.esc, coachTekst(ctx), ctx.icoon, antwoorden(), { kop: false })}
+      <div class="actions"><button type="button" class="btn" id="cancel">Sluiten</button></div>
+    </form>`,
+    () => {},
+  )
+  const sh = ctx.sheet
+  sh.querySelector('.bf-titel')?.focus({ preventScroll: true })
+  sh.scrollTop = 0
+  sh.querySelector('#cancel').onclick = ctx.closeSheet
+  sh.addEventListener('close', () => ctx.render(), { once: true })
+  koppelVragen(sh, datum, ctx)
+}
+
+function koppelVragen(sh, datum, ctx) {
   sh.querySelectorAll('.bf-vraag').forEach((v) => {
     const id = v.dataset.vraag
     const stuur = (antwoord) => {
       const tekst = v.querySelector('.bf-vrij input')?.value.trim() || null
       if (!antwoord && !tekst) return
       beantwoord(datum, id, { antwoord, tekst })
-      v.querySelectorAll('[data-optie]').forEach((x) => x.classList.toggle('on', x.dataset.optie === antwoord))
+      v.querySelectorAll('[data-optie]').forEach((x) => {
+        x.classList.toggle('on', x.dataset.optie === antwoord)
+        x.setAttribute('aria-pressed', x.dataset.optie === antwoord)
+      })
       const p = v.querySelector('p')
-      if (!p.querySelector('.bf-klaar')) p.insertAdjacentHTML('beforeend', ' <span class="bf-klaar">✓</span>')
-      ctx.showToast('Antwoord gaat naar de coach ✓')
+      if (!p.querySelector('.bf-klaar')) p.insertAdjacentHTML('beforeend', klaarHtml(ctx.icoon))
+      ctx.showToast('Antwoord gaat naar de coach')
     }
     v.querySelectorAll('[data-optie]').forEach((x) => (x.onclick = () => stuur(x.dataset.optie)))
     v.querySelector('[data-stuur]')?.addEventListener('click', () => stuur(antwoorden()[`${datum}|${id}`]?.antwoord || null))
@@ -341,7 +389,7 @@ export function beantwoord(datum, vraagId, { antwoord = null, tekst = null }) {
   return verstuur('antwoord', { datum, vraag_id: vraagId, antwoord: antwoord ? antwoord.slice(0, 120) : null, tekst }).catch(() => {})
 }
 
-// ---------- Archief (Meer → Coach) ----------
+// ---------- Archief (onderaan de tab Coach) ----------
 
 export function archiefHtml(ctx, vandaag = amsDatum(), { open = false } = {}) {
   const alle = alleBriefings()
@@ -351,11 +399,16 @@ export function archiefHtml(ctx, vandaag = amsDatum(), { open = false } = {}) {
     .sort()
     .reverse()
   return `
-    <details class="card coach-fold coach-archief"${open ? ' open' : ''}>
-      <summary><span>📚 Eerdere briefings</span><span class="muted">${dagen.length}</span></summary>
+    <details class="coach-fold coach-archief" data-vouw="briefings"${open ? ' open' : ''}>
+      <summary><span class="rij-ico">${ctx.icoon?.('krant') ?? ''}</span><span class="vouw-naam">Eerdere briefings</span><span class="vouw-stand">${dagen.length}</span><span class="rij-pijl">${ctx.pijl ?? ''}</span></summary>
       ${
         dagen.length
-          ? `<ul class="coach-lijst">${dagen.map((d) => `<li><button type="button" class="linkbtn" data-briefing="${d}">${ctx.esc(d)}</button>${tekstVan(alle[d]?.kop, 300) ? ` <span class="muted">· ${ctx.esc(tekstVan(alle[d].kop, 300))}</span>` : ''}</li>`).join('')}</ul>`
+          ? `<div class="vouw-lijst">${dagen
+              .map((d) => {
+                const { licht, tekst } = kopDelen(tekstVan(alle[d]?.kop, 300))
+                return `<button type="button" class="coach-rij" data-briefing="${d}"><span class="rij-tekst"><strong>${ctx.esc(dagNaam(d))}${licht ? ` ${lichtPil(licht)}` : ''}</strong>${tekst ? `<small>${coachTekst(ctx)(tekst)}</small>` : ''}</span><span class="rij-pijl">${ctx.pijl ?? ''}</span></button>`
+              })
+              .join('')}</div>`
           : '<p class="muted">Nog geen briefings op dit apparaat.</p>'
       }
       ${dagen.length < ARCHIEF_DAGEN ? '<button type="button" class="btn block" data-archief-halen>Ontbrekende dagen ophalen</button>' : ''}
@@ -375,7 +428,7 @@ export function koppelArchief(el, ctx) {
     knop.disabled = true
     knop.textContent = 'Bezig…'
     const n = await haalOntbrekende().catch(() => -1)
-    ctx.showToast(n < 0 ? 'Ophalen lukte niet. Probeer het later nog eens.' : n ? `${n} briefing${n === 1 ? '' : 's'} opgehaald ✓` : 'Er waren geen andere briefings.')
+    ctx.showToast(n < 0 ? 'Ophalen lukte niet. Probeer het later nog eens.' : n ? `${n} briefing${n === 1 ? '' : 's'} opgehaald` : 'Er waren geen andere briefings.')
     knop.closest('.coach-archief').outerHTML = archiefHtml(ctx, undefined, { open: true })
     koppelArchief(el, ctx)
   })

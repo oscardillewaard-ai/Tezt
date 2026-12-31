@@ -27,6 +27,11 @@
   margin: 4px 0 8px;
 }
 
+/* Icoon midden in een tekst van de coach (in plaats van een emoji) */
+.coach-teken .ui-ico {
+  margin-right: 0;
+}
+
 /* Check-in */
 .coach-vraag {
   margin: 0 0 10px;
@@ -46,29 +51,33 @@
   gap: 3px;
 }
 .coach-schaal button {
-  height: 34px;
+  --sc: #16a34a;
+  height: 44px;
   min-width: 0;
   border-radius: 8px;
-  border: 2px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--sc) 55%, transparent);
+  background: color-mix(in srgb, var(--sc) 18%, var(--card));
   font-weight: 700;
-  color: #fff;
+  color: var(--text);
   padding: 0;
 }
-.coach-schaal .low {
-  background: #16a34a;
-}
 .coach-schaal .mid {
-  background: #f59e0b;
+  --sc: #f59e0b;
 }
 .coach-schaal .high {
-  background: #dc2626;
-}
-.coach-schaal button:not(.on) {
-  opacity: 0.55;
+  --sc: #dc2626;
 }
 .coach-schaal button.on {
-  opacity: 1;
-  border-color: var(--text);
+  background: var(--sc);
+  color: #fff;
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+.coach-schaal .low.on {
+  background: #15803d;
+}
+.coach-schaal .mid.on {
+  color: #1c1917;
 }
 
 .coach-chips {
@@ -81,7 +90,8 @@
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 99px;
-  padding: 6px 12px;
+  padding: 6px 14px;
+  min-height: 44px;
   font-weight: 600;
   color: var(--text);
 }
@@ -91,11 +101,25 @@
   color: var(--accent-ink);
 }
 
+.coach-chips.gelijk {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+}
+.coach-chips.gelijk button {
+  padding: 6px 4px;
+  font-size: 0.9rem;
+}
+.coach-checkin .btn,
+.coach-kop .linkbtn {
+  min-height: 44px;
+}
+
 .coach-meer {
   margin: 4px 0 10px;
 }
 .coach-meer summary {
   cursor: pointer;
+  padding: 12px 0;
   font-weight: 600;
   font-size: 0.9rem;
 }
@@ -109,7 +133,13 @@
 .coach-notitie input,
 .bf-vrij input {
   width: 100%;
+  min-height: 44px;
   margin-top: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 1rem;
 }
 
 .coach-pijn .shin-grid.rpe .shin-btn {
@@ -127,40 +157,166 @@
   margin: 0 0 10px;
 }
 
-/* Verkeerslicht */
+/* Advies van vandaag (verkeerslicht) */
 .coach-licht {
+  display: flex;
+  gap: 12px;
+  border: 1px solid var(--line);
   border-radius: 12px;
+  background: var(--card);
   padding: 10px 12px;
-  margin-bottom: 10px;
-  display: grid;
-  gap: 6px;
+  margin-bottom: 6px;
 }
+.coach-licht > div {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+.coach-licht strong,
 .coach-licht small {
   display: block;
-  opacity: 0.85;
+}
+.coach-licht .btn {
+  margin-top: 8px;
+  min-height: 44px;
+}
+.coach-licht .linkbtn {
+  min-height: 44px;
+  margin: -6px 0 -10px;
 }
 .coach-licht.groen {
   background: var(--done-soft);
-  border: 1px solid var(--done);
+  border-color: var(--done);
+}
+.coach-licht.groen .rij-ico {
+  background: var(--done);
+  color: #fff;
 }
 .coach-licht.geel {
   background: var(--accent-soft);
-  border: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+.coach-licht.geel .rij-ico {
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 .coach-licht.rood {
   background: color-mix(in srgb, var(--danger) 14%, var(--card));
-  border: 1px solid var(--danger);
+  border-color: var(--danger);
 }
-.coach-licht .linkbtn {
-  justify-self: start;
+.coach-licht.rood .rij-ico {
+  background: var(--danger);
+  color: #fff;
 }
-.coach-klaar {
-  margin: 0 0 8px;
-  font-size: 0.88rem;
+.coach-rust {
+  margin: 0 6px 8px;
 }
 
-.coach-fout {
-  color: var(--danger);
+#coach-vandaag > section + section > .pref-head,
+#coach-vandaag:not(:empty) + #coach-root > .pref-head {
+  margin-top: 20px;
+}
+/* Ruimere tikvlakken voor de training (in de agenda moet de regel compact zijn) */
+.coach-dag .s-body {
+  min-height: 44px;
+  margin: -4px 0;
+}
+.coach-dag .check {
+  position: relative;
+}
+.coach-dag .check::after {
+  content: '';
+  position: absolute;
+  inset: -9px;
+}
+
+/* Een groep regels in één kaart: wat op je wacht, en onderaan terugkijken */
+.coach-groep {
+  padding: 0;
+  overflow: hidden;
+}
+.coach-rij,
+.coach-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.coach-groep > * + *,
+.vouw-lijst > * + * {
+  border-top: 1px solid var(--line);
+}
+.coach-rij:active,
+.coach-briefing-kaart:active {
+  background: var(--accent-soft);
+}
+.coach-rij:focus-visible,
+.coach-fold > summary:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -3px;
+}
+.rij-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+.rij-ico .ui-ico {
+  --uc: currentColor;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.coach-doen .rij-ico {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.rij-tekst {
+  flex: 1;
+  min-width: 0;
+}
+.rij-tekst strong,
+.rij-tekst small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.rij-tekst strong {
+  font-weight: 600;
+}
+.rij-tekst small {
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+.coach-rij .rij-tekst small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.rij-pijl {
+  flex: none;
+  display: grid;
+  color: var(--muted);
+}
+.rij-pijl .ico {
+  width: 18px;
+  height: 18px;
+}
+
+.coach-fout,
+.vouw-stand.coach-fout {
+  color: color-mix(in srgb, var(--danger) 65%, var(--text));
 }
 
 .coach-lijst {
@@ -176,111 +332,96 @@
   border-bottom: 0;
 }
 
-/* Briefing: kaart bovenaan de tab Coach (donker, veel contrast) */
-.coach-hero {
+/* Wijzigingen in een nieuw schema */
+.coach-wijziging {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Briefing: de kaart op de tab Coach */
+.coach-briefing-kaart {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
   text-align: left;
-  font: inherit;
-  color: var(--bar-text, #fff);
-  background: var(--bar, #1c1917);
-  border: 0;
-  border-radius: 16px;
-  padding: 14px 14px 12px;
-  margin-bottom: 12px;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.18);
 }
-.hero-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+.coach-briefing-kaart .coach-badge {
+  margin-left: 4px;
 }
-.hero-label {
-  font-family: var(--head, inherit);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: 0.8rem;
-  color: var(--route, var(--accent));
+.kaart-tegels {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px 16px;
 }
-.hero-kop {
+.kaart-tegel strong,
+.kaart-tegel small {
+  display: block;
+}
+.kaart-tegel strong {
   font-size: 1.05rem;
-  line-height: 1.35;
-  font-weight: 600;
-}
-.hero-tegels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-  gap: 6px;
-}
-.hero-tegel {
-  background: rgb(255 255 255 / 0.09);
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 10px;
-  padding: 7px 8px;
-  display: grid;
-  gap: 1px;
-}
-.hero-tegel strong {
-  font-size: 1.02rem;
   font-variant-numeric: tabular-nums;
 }
-.hero-tegel small {
-  font-size: 0.7rem;
-  opacity: 0.75;
+.kaart-tegel small,
+.kaart-klein {
+  font-size: 0.75rem;
+  color: var(--muted);
 }
-.hero-tegel.laag strong {
-  color: #fcd34d;
+.kaart-tegel.laag strong {
+  color: var(--accent-text);
 }
-.hero-tegel.vaag strong {
-  opacity: 0.6;
+.kaart-tegel.vaag strong {
+  color: var(--muted);
 }
-.hero-grafiek {
-  background: rgb(255 255 255 / 0.09);
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 10px;
-  padding: 6px 8px;
+.kaart-grafiek {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
-.hero-grafiek-titel {
-  font-size: 0.7rem;
-  opacity: 0.75;
+.kaart-staven {
+  display: flex;
+  gap: 8px;
 }
-.hero-staven {
+.kaart-kolom {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.kaart-kolom > span {
+  display: block;
+}
+.kaart-kolom .kaart-klein {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kaart-getal {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kaart-kolom .kaart-baan {
   display: flex;
   align-items: flex-end;
-  gap: 3px;
-  height: 30px;
+  height: 36px;
+  margin-top: 3px;
+  border-bottom: 1px solid var(--line);
 }
-.hero-staaf {
+.kaart-staaf {
   flex: 1;
   background: var(--route, var(--accent));
-  border-radius: 3px 3px 0 0;
+  border-radius: 4px 4px 0 0;
 }
-.hero-staaf.gepland {
+.kaart-staaf.gepland {
   background: transparent;
-  border: 1.5px dashed var(--route, var(--accent));
+  border: 1.5px dashed var(--accent-text);
   border-bottom: 0;
 }
-.hero-voet {
+.kaart-lees {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  font-size: 0.86rem;
-}
-.hero-vragen {
-  background: var(--route, var(--accent));
-  color: var(--accent-ink, #111);
-  font-weight: 700;
-  border-radius: 99px;
-  padding: 3px 10px;
-}
-.hero-lees {
-  font-weight: 700;
-  color: var(--route, var(--accent));
+  font-weight: 600;
+  color: var(--accent-text);
 }
 
 /* Verkeerslicht-label */
@@ -306,47 +447,62 @@
   background: #dc2626;
 }
 
-/* Bericht van de coach (nieuw, bovenaan) */
-.coach-bericht {
-  border-left: 4px solid var(--route, var(--accent));
-}
-.coach-bericht h3 {
-  margin: 2px 0 4px;
-}
-.bericht-label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--accent-text, var(--muted));
-}
-
 /* Inklapbaar (eerdere berichten, briefings, verbinding) */
 .coach-fold > summary {
   list-style: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  cursor: pointer;
-  font-weight: 700;
 }
 .coach-fold > summary::-webkit-details-marker {
   display: none;
 }
-.coach-fold > summary::after {
-  content: '›';
-  margin-left: 8px;
-  transition: transform 0.15s;
+.vouw-naam {
+  flex: 1;
+  font-weight: 600;
+}
+.vouw-stand:not(.coach-fout) {
   color: var(--muted);
 }
-.coach-fold[open] > summary {
-  margin-bottom: 8px;
+.vouw-stand {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
 }
-.coach-fold[open] > summary::after {
+.vouw-stand.coach-fout {
+  font-weight: 600;
+}
+.coach-fold > summary .rij-pijl {
+  transition: transform 0.15s;
+}
+.coach-fold[open] > summary .rij-pijl {
   transform: rotate(90deg);
 }
-.coach-fold > summary > span:last-of-type {
-  margin-left: auto;
-  font-weight: 600;
-  font-size: 0.85rem;
+.coach-fold > p,
+.coach-fold > .btn {
+  margin: 0 12px 10px;
+}
+.coach-fold > .btn.block {
+  width: calc(100% - 24px);
+  min-height: 44px;
+}
+.vouw-lijst {
+  border-top: 1px solid var(--line);
+}
+.vouw-lijst .rij-ico {
+  display: none;
+}
+.vouw-lijst + .btn {
+  margin-top: 10px;
+}
+.coach-instellingen {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+.coach-instellingen .linkbtn {
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .coach-fold > summary .rij-pijl {
+    transition: none;
+  }
 }
 
 .bf-kop {

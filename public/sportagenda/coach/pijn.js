@@ -24,7 +24,7 @@ export function openNaTraining(s, ctx) {
   ctx.openSheet(
     `
     <form method="dialog" class="coach-pijn">
-      <h2>🏃 Hoe ging het?</h2>
+      <h2>${ctx.icoon?.('hardlopen') ?? ''}Hoe ging het?</h2>
       <p class="muted">Pijn <strong>tijdens</strong> de training · 0 = geen · 10 = ergst denkbaar</p>
       ${plekken
         .map(

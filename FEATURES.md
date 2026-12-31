@@ -4,7 +4,7 @@ Overzicht van alles wat **Tarapp** (`public/sportagenda/`) kan, met de bestanden
 nieuwe feature bouwt, zodat je hergebruikt wat er al is. **Werk dit bestand bij in elke PR die functionaliteit
 toevoegt, wijzigt of verwijdert.** Onderaan staan kort de andere apps in deze repo.
 
-Stand: Tarapp v58 (`APP_VERSION` in `app.js`). Tenzij anders vermeld staat alles in `public/sportagenda/app.js`;
+Stand: Tarapp v61 (`APP_VERSION` in `app.js`). Tenzij anders vermeld staat alles in `public/sportagenda/app.js`;
 de kopjes tussen haakjes zijn de `// ---------- … ----------`-secties daarin, zodat je ze snel vindt.
 
 ## Basis
@@ -28,7 +28,7 @@ de kopjes tussen haakjes zijn de `// ---------- … ----------`-secties daarin, 
 | **Agenda** | Week- en maandweergave; weergaven Klein, Compact, Schermvullend, Doorlopend; swipen tussen weken; dagvenster met gewicht/cyclus | Week, Doorlopende agenda, Weergaven van de agenda, Swipen tussen weken, `renderMonth`, `openDaySheet` |
 | **Overzicht** | Gepland vs. gedaan per week (8 weken), minuten per activiteit, totalen, scheenpijntrend | Overzicht, Totalen, `renderShinTrend` |
 | **Voeding** (optioneel) | Voedingsdagboek; als hij aanstaat schuift Overzicht naar Meer | `voeding/` (zie onder) |
-| **Coach** (alleen met coachkoppeling) | Ochtend-check-in, verkeerslicht, briefing, berichten, nieuw schema met akkoord | `coach/` (zie onder) |
+| **Coach** (alleen met coachkoppeling) | In deze volgorde: Wacht op jou, Vandaag, Briefing, Terugkijken | `coach/` (zie onder) |
 | **Schema's** | Eigen gymschema's (templates) maken/bewerken, 📅 plannen in de agenda, lopende blokken | Schema's, `openTemplateSheet` |
 | **Meer** | Instellingen en alle subpagina's (`MORE_PAGES`) | Meer, `renderMore` |
 
@@ -94,9 +94,19 @@ Daarnaast: looptrainingen met intervallen gaan als geplande workout naar het **h
 
 - Plan van de coach ophalen uit `healthbridge-data`, samenvoegen met de agenda; **nieuw schema wacht op akkoord**, met
   overzicht van wijzigingen en Toepassen (`coach/kern.js`, `coach/ui.js`).
+- **Indeling van de tab Coach** (v61, `mountVandaag` en `mountMeer` in `coach/ui.js`):
+  1. *Wacht op jou*: check-in of werkdag om meteen in te vullen, daaronder regels voor nieuw schema, open vragen en nieuwe
+     berichten. Leeg = het blok is weg. Een bericht openen telt als gelezen.
+  2. *Vandaag*: het advies (verkeerslicht) en de trainingen van vandaag, af te vinken zoals in de agenda (`sessionRow` met
+     `vast`, dus niet te verslepen); zonder training de eerstvolgende.
+  3. *Briefing*: kop, kerngetallen en mini-grafiek; tik voor de hele briefing.
+  4. *Terugkijken*: eerdere berichten, eerdere briefings, verbinding; daaronder knoppen naar de instellingen.
+- **Emoji van de coach worden iconen** (`coach/iconen.js`): bekende emoji in berichten, briefing en schemanamen worden een
+  icoon uit `icons.js`, onbekende vallen weg. Met de optie "emoji i.p.v. icoontjes" blijft alles emoji.
 - **Ochtend-check-in** (pijn, stijfheid, rusthartslag, notitie, 48-uurscheck), apart **werkdag**-kaartje na werk,
   **verkeerslicht**, **berichten** met rood stipje, **status na training** en wissel naar fietsen bij pijn (`coach/ui.js`).
-- **Dagelijkse briefing** met vragen die je met één tik beantwoordt (`coach/briefing.js`).
+- **Dagelijkse briefing** met vragen die je met één tik beantwoordt, in de briefing of los
+  via de regel bij Wacht op jou (`coach/briefing.js`, `openVragen`).
 - Local-first met verzendwachtrij (`coach/opslag.js`, `coach/sync.js`); server: `proxy/voeding/coach.js`.
   Achtergrond: `docs/coach-*.md`. Tests: `tests/coach/`.
 

@@ -584,7 +584,7 @@ export function verkeerslicht(checkins, regels = STANDAARD_REGELS, { vandaag } =
 }
 
 export const VERKEERSLICHT_TEKST = {
-  groen: 'Door volgens plan 💚',
+  groen: 'Door volgens plan',
   geel: 'Herhaal het niveau van vorige week: geen nieuwe prikkel, geen heuvels of afdalen vandaag',
   rood: 'Vandaag niet hardlopen: fiets of wandel vlak binnen de pijngrens. De coach is op de hoogte.',
 }
